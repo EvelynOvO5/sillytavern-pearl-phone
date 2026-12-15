@@ -1,11 +1,11 @@
 {
-  "display_name": "Pearl Phone · 珍珠手机",
+  "display_name": "海豹机 · sealphone",
   "loading_order": 60,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "author": "EvelynOvO5",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "homePage": "https://github.com/EvelynOvO5/sillytavern-pearl-phone",
   "auto_update": false
 }
