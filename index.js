@@ -358,6 +358,32 @@ function playlist14(raw){
  if(/分享歌单\s*[:：]|https?:\/\/(?:(?:[\w-]+\.)*music\.163\.com|163cn\.tv|(?:y|i)\.qq\.com)\//i.test(raw)&&!/\.(?:mp3|flac|m4a|ogg|wav)(?:[?#\s]|$)/i.test(raw))throw Error('未识别到歌单，请粘贴完整歌单链接或网易云歌单 ID。');
  return null
 }
+function canonical15(html){
+ // Only read playlist identity, never insert or execute remote markup.
+ const attr=(t,k)=>t.match(new RegExp('\\s'+k+'\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]','i'))?.[1]||'';
+ const head=html.split(/<\/head\s*>/i,1)[0].replace(/<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'');
+ for(const [tag] of head.matchAll(/<(?:link|meta)\b[^>]*>/gi)){
+  const kind=(attr(tag,'rel')||attr(tag,'property')||attr(tag,'name')||attr(tag,'http-equiv')).toLowerCase();
+  if(!['canonical','og:url','twitter:url','refresh','al:ios:url','al:android:url'].includes(kind))continue;
+  const raw=(attr(tag,'href')||attr(tag,'content')).replace(/&amp;/gi,'&').replace(/^.*?;\s*url=/i,'');
+  if(/^orpheus:\/\/playlist\/\d+/.test(raw))return raw.split('/')[3].match(/^\d+/)[0];
+  try{const u=new URL(raw,'https://music.163.com');if(/(^|\.)music\.163\.com$/i.test(u.hostname)){const id=playlist14(u.href)?.ne;if(id)return id}}catch{}
+ }
+ const id=html.match(/<[^>]+\bdata-res-type=["']13["'][^>]+\bdata-res-id=["'](\d+)["']/i)?.[1];
+ if(id&&/<(?:meta|title)\b[^>]*(?:歌单|music\.playlist|music:playlist)|<title>[^<]*歌单/i.test(head))return id;
+ return null
+}
+async function resolve15(token,c){
+ if(!/^[a-zA-Z0-9_-]{3,64}$/.test(token))return null;
+ if(c?.getRequestHeaders){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  try{
+   const r=await fetch('/api/search/visit',{method:'POST',headers:c.getRequestHeaders(),body:JSON.stringify({url:'https://163cn.tv/'+token,html:true}),signal:controller.signal});
+   if(r.ok){const id=canonical15(await r.text());if(id)return id}
+  }catch{}finally{clearTimeout(timer)}
+ }
+ return resolve14(token)
+}
 async function resolve14(token){
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),5000);
  try{
@@ -538,9 +564,9 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
       let {ne,qq,short}=share;
       if(short&&!ne){
        const provided=q('#id14').value.trim();
-       ne=provided?playlist14(provided)?.ne:db.shortLinks?.[short];
-       if(!/^\d+$/.test(ne||''))ne=await resolve14(short);
-       if(!ne){q('#resolve14').hidden=false;throw Error('已识别网易云短链，补填 ID 后再点导入。')}
+       ne=provided?playlist14(provided)?.ne:Object.hasOwn(db.shortLinks||{},short)?db.shortLinks[short]:null;
+       if(!/^\d+$/.test(ne||'')){msg.textContent='正在解析网易云分享链接…';ne=await resolve15(short,context())}
+       if(!box.isConnected)return;if(!ne){q('#resolve14').hidden=false;throw Error('已识别网易云短链，补填 ID 后再点导入。')}
       }
       msg.textContent='正在读取歌单…';
       const data=await request(ne?'https://api.i-meto.com/meting/api?server=netease&type=playlist&id='+ne:'https://api.vkeys.cn/v2/music/tencent/dissinfo?id='+qq);
