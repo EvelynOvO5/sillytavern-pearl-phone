@@ -168,7 +168,7 @@ function addScreen(session,btn,esc,head,busy){
  return head('联系人','添加好友')+`<div class="scroll"><h4>从当前角色卡添加</h4><div class="card"><div class="row"><strong class="grow cut">${esc(session.card.name)}</strong>${btn(scanning?'cancel':'scan',scanning?'取消识别':'识别角色','pill',busy&&!scanning?'disabled':'')}</div></div><h4>${scanning?'正在读取角色卡…':'每次识别调用一次'+(s.mode==='custom'?'独立 API':'酒馆 API')+(s.solo?'，仅使用卡片资料和内嵌设定。':'，发送卡片资料、内嵌设定和最近 '+depth9(s)+' 楼正文。')}</h4>${candidates.length&&!scanning?`<div class="card">${candidates.map((f,i)=>`<label class="row"><div class="grow"><b>${esc(f.name)}</b>　${esc(f.world)}</div><input type="checkbox" class="pick" value="${i}" checked></label>`).join('')}${btn('import','添加勾选的好友','row link')}</div>`:''}<h4>手动添加 · 不调用 API</h4><div class="card"><input id="who" class="field" placeholder="姓名" maxlength="80"><input id="world" class="field" placeholder="世界 / 篇章（可选）" maxlength="100"><textarea id="persona" placeholder="人设、关系、语气（可选）" rows="3"></textarea>${btn('manual','添加好友','row link')}</div>${s.removed?.length?'<h4>已删除的好友</h4><div class="card">'+s.removed.map((f,i)=>btn('undo'+i,esc(f.name+' '+f.world)+'　恢复','row link')).join('')+'</div>':''}</div>`
 }
 function editProfile(mine,o,s,face,esc,btn,header){
- const field=(label,id,value,hint,max=80)=>`<label class="editLine"><span>${label}</span><input id="${id}" maxlength="${max}" value="${esc(value)}" placeholder="${hint}"></label>`;
+ const field=(label,id,value,hint,max=80)=>`<label class="editLine"><span>${label}</span><input id="${id}" maxlength="${max}" value="${esc(value)}" placeholder="${esc(hint)}"></label>`;
  const toggle=(key,label,on)=>`<label class="editLine"><b>${label}</b><input id="${key}" type="checkbox" ${on?'checked':''}></label>`;
  return header('cardView',mine?'编辑资料':'好友资料',btn('saveBio','保存','done'))+`<div class="scroll editSheet"><div class="identity">${face(mine)}<div class="grow"><strong class="cut">${esc(mine?s.nick||'我':o.name)}</strong><small class="cut">${mine?'我的个人资料':esc(presence(o))+(o.world?' · '+esc(o.world):'')}</small></div></div>
  <h4>基本资料</h4><div class="card">${field(mine?'昵称':'好友备注','nickname',mine?s.nick:o.note,mine?'填写昵称':o.name)}${mine?'':field('世界 / 篇章','world',o.world,'未分组',100)}</div>
@@ -294,7 +294,7 @@ function mount(css){
  const profile=`<div class="card">${btn('myCard',face(true)+`<span class="grow"><b class="title cut">${u}</b><small class="cut">${esc(s.bio||'在线')}</small></span>›`,'row')}</div>`;
  let html='';
  if(page==='home')html=`<div class="desk"><div class="widgets"><div class="glass widget"><span id="plotDate">${date()}</span><b id="clock">${time()}</b><span>剧情时间</span></div>${btn(s.person?'chat':'add',face(false)+`<strong class="cut">${n}</strong><span>${id?s.person?s.person.world?esc(s.person.world):'QQ · 私聊':'QQ · 联系人':'请打开单人对话'}</span>`,'glass widget avatar')}</div><div class="grid">${Object.keys(apps).slice(0,5).map(app).join('')}</div><div style="flex:1"></div><div class="dots">●</div><div class="grid dock glass">${Object.keys(apps).slice(5).map(app).join('')}</div></div>`;
- else if(page==='设置')html=head('home','',btn('apply','保存'))+`<div class="scroll"><h1>设置</h1>${profile}${lineSettings9(s)}<h4>模型与连接</h4><div class="card">${row('回复来源',`<select id="mode"><option value="st">跟随酒馆</option><option value="custom" ${s.mode==='custom'?'selected':''}>独立 API</option></select>`)}<div id="custom" ${s.mode==='st'?'hidden':''}>${row('接口',input('url',s.server||api.url,'https://…/v1'))}${row('密钥',input('key',s.server&&s.server!==api.url?'':api.key,'仅本页有效','password'))}${row('模型',input('model',s.model,'输入模型 ID').replace('<input','<input autocomplete="off"')+'<datalist id="models">'+modelList.map(x=>`<option value="${esc(x)}"></option>`).join('')+'</datalist>')}<button data-go="models" class="row link">获取模型列表</button><button data-go="choose8" class="row link" ${modelList.length?'':'hidden'}>选择模型</button><small>OpenAI 兼容接口，需允许跨域。地址和密钥本页共享，刷新清空。生成会发送角色设定、近期私聊与所选正文。</small></div></div><h4>图片识别 · 当前对话</h4><div class="card">${row('AI 识图',`<input role="switch" type="checkbox" id="vision" style="flex:none;margin-left:auto" ${s.vision?'checked':''}>`)}</div><small class="hint8">开启后，回复和主动互动会把上下文中最近 4 张照片或表情包（含直链）发送给当前模型，可能增加费用。需支持视觉的聊天补全接口。关闭时只发文字。</small><h4>聊天上下文 · 最多 200 楼</h4><div class="card">${row('默认读取正文',`<select id="depth">${options9(s.depth)}</select>`)}<small class="hint8">${s.solo?'独立线不读取正文。':'好友可在聊天设置单独调整。楼数越多，费用越高，可能超出模型限制。'}</small><textarea id="style"  rows="3" placeholder="自定义回复风格…">${esc(s.style)}</textarea></div>${interactionOptions(s,row)}<h4>显示与亮度</h4><div class="card">${['dark','large'].map((k,i)=>row(i?'放大聊天文字':'深色模式',`<input type="checkbox" id="${k}" style="flex:none;margin-left:auto" ${s[k]?'checked':''}>`)).join('')}${row('桌面壁纸',`<select id="wall">${['珍珠粉','深海蓝','日落'].map((v,i)=>`<option value="${i}" ${s.wall===i?'selected':''}>${v}</option>`).join('')}</select>`)}</div><h4>当前独立存档</h4><div class="card post">${n} · ${s.people.length} 位好友 · ${s.people.reduce((n,f)=>n+f.log.length,0)} 条消息<br><small>${esc(id?JSON.parse(id)[1]:'尚未连接')}</small>${btn('export','导出当前手机记录','row link')}</div></div>`;
+ else if(page==='设置')html=head('home','',btn('apply','保存'))+`<div class="scroll"><h1>设置</h1>${profile}${lineSettings9(s)}<h4>模型与连接</h4><div class="card">${row('回复来源',`<select id="mode"><option value="st">跟随酒馆</option><option value="custom" ${s.mode==='custom'?'selected':''}>独立 API</option></select>`)}<div id="custom" ${s.mode==='st'?'hidden':''}>${row('接口',input('url',s.server||api.url,'https://…/v1'))}${row('密钥',input('key',s.server&&s.server!==api.url?'':api.key,'仅本页有效','password'))}${row('模型',input('model',s.model,'输入模型 ID').replace('<input','<input autocomplete="off"')+'<datalist id="models">'+modelList.map(x=>`<option value="${esc(x)}"></option>`).join('')+'</datalist>')}<button data-go="models" class="row link">获取模型列表</button><button data-go="choose8" class="row link" ${modelList.length?'':'hidden'}>选择模型</button><small>OpenAI 兼容接口，需允许跨域。地址和密钥本页共享，刷新清空。生成会发送角色设定、近期私聊与所选正文。</small></div></div><h4>图片识别 · 当前对话</h4><div class="card">${row('AI 识图',`<input role="switch" type="checkbox" id="vision" style="flex:none;margin-left:auto" ${s.vision?'checked':''}>`)}</div><small class="hint8">开启后，回复和主动互动会把上下文中最近 4 张照片或表情包（含直链）发送给当前模型，可能增加费用。需支持视觉的聊天补全接口。关闭时只发文字。</small><h4>聊天上下文 · 最多 200 楼</h4><div class="card">${row('默认读取正文',`<select id="depth">${options9(s.depth)}</select>`)}<small class="hint8">${s.solo?'独立线不读取正文。':'好友可在聊天设置单独调整。楼数越多，费用越高，可能超出模型限制。'}</small><textarea id="style"  rows="3" placeholder="自定义回复风格…">${esc(s.style)}</textarea></div>${interactionOptions(s,row)}<h4>显示与亮度</h4><div class="card">${['dark','large'].map((k,i)=>row(i?'放大聊天文字':'深色模式',`<input type="checkbox" id="${k}" style="flex:none;margin-left:auto" ${s[k]?'checked':''}>`)).join('')}${row('桌面壁纸',`<select id="wall">${['珍珠粉','深海蓝','日落'].map((v,i)=>`<option value="${i}" ${s.wall===i?'selected':''}>${v}</option>`).join('')}</select>`)}</div><h4>手机存档 · ${s.solo?"独立线":"正文线"}</h4><div class="card post">${n} · ${s.people.length} 位好友 · ${s.people.reduce((n,f)=>n+f.log.length,0)} 条消息<br><small>${esc(id?JSON.parse(id)[1]:'尚未连接')}</small>${transferBar('save',btn)}${api.session.undo10?btn('lib9undo','撤销上次导入','row link'):''}</div></div>`;
  else if(page==='add')html=addScreen(api.session,btn,esc,head,api.busy);
  else if(page==='chat'){
  if(id&&!p.hidden&&s.unread){s.unread=0;badge();api.save()}
@@ -351,7 +351,7 @@ function bind(ui){
  if(k==='apply'&&!model)return notify('请填写模型 ID');api.configure(url,$('#key').value);
  if(k==='models'){const field=$('#model');notify('正在获取模型…');try{const ids=await api.models();if(field!==$('#model'))return;ui.models(ids);$('#models').innerHTML=ids.map(x=>`<option value="${esc(x)}"></option>`).join('');field.value=ids[0]||'';$('[data-go=choose8]').hidden=!ids.length;field.focus();if(ids.length)select8(p,field,ids,ids.indexOf(field.value),i=>field.value=ids[i]);notify('已获取 '+ids.length+' 个模型，可输入筛选')}catch{notify('获取失败，请检查地址、密钥和跨域权限')}return}}
  Object.assign(s,{vision:$('#vision').checked,pace:$('#pace').value,paceError:false,server:mode==='custom'?api.url:undefined,mode,model,depth:+$('#depth').value,style:$('#style').value,dark:$('#dark').checked,large:$('#large').checked,wall:+$('#wall').value});const solo=$('#solo9').checked;if(solo!==s.solo){if(!api.switchLine(solo))return notify('请等待当前生成结束');ui.reset();notify(solo?'已切换到独立线':'已回到正文线');return}api.pauseAuto();api.schedule();api.save();notify('已应用到当前对话');ui.page='home'}
- else if(k==='export'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...s,server:undefined},null,2)],{type:'application/json'}));a.download='sealphone-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);return}
+
  else ui.page=k;render()});
  let y=null;bar.onpointerdown=e=>{y=e.clientY;bar.setPointerCapture(e.pointerId)};bar.onpointermove=e=>{if(y!==null)$('i').style.transform=`translateY(-${Math.min(10,Math.max(0,(y-e.clientY)/4))}px)`};bar.onpointercancel=()=>{y=null;$('i').style.transform=''};bar.onpointerup=e=>{const swipe=y!==null&&y-e.clientY>32;bar.onpointercancel();if(!guard())return;if(swipe&&ui.page==='chat'){if(!api.busy&&!api.session.chosen)api.reply()}else if(!swipe){ui.page='home';render()}};
  function drag(handle,node){let start,moved=false;handle.onpointerdown=e=>{if(e.target.closest('.island'))return;const r=node.getBoundingClientRect();start=[e.clientX,e.clientY,r.left,r.top];moved=false;handle.setPointerCapture(e.pointerId)};handle.onpointermove=e=>{if(!start)return;const [x,y,l,t]=start,dx=e.clientX-x,dy=e.clientY-y;if(Math.abs(dx)+Math.abs(dy)<5&&!moved)return;moved=true;Object.assign(node.style,{transform:'none',left:Math.max(0,Math.min(innerWidth-node.offsetWidth,l+dx))+'px',top:Math.max(0,Math.min(innerHeight-node.offsetHeight,t+dy))+'px'})};handle.onpointerup=handle.onpointercancel=()=>start=null;handle.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false}},true)}
@@ -505,8 +505,8 @@ function library9(page,session,c,btn,head,esc){
  const cover=(id,title,sub,i)=>btn('lib9open'+id,`<span class="folio9 tone${i%6}"><i></i><strong>${esc(title)}</strong><small>${sub}</small></span>`,'cover9');
  const title=(back,name,right='')=>head(back,'<b>'+esc(name)+'</b>',right);
  const tip=text=>'<small class="hint8">'+text+'</small>';
- const row=(k,t,v)=>btn(k,'<span class="grow cut">'+esc(t)+'</span><small>'+esc(v)+'</small>  ›','row');
- const entry=(id,name,note)=>row('lib9edit'+id,name,note);
+
+
  if(page==='friend9')return title('details','正文上下文',btn('lib9depth','保存','done'))+`<div class="scroll"><h1>${esc(f.note||f.name)}</h1><div class="card"><label class="row"><span>读取正文</span><select id="personal9">${options9(f.depth,true)}</select></label></div>${tip(s.solo?'独立线始终不读正文。':'当前默认 '+s.depth+' 楼。仅对这位好友的私聊、主动互动及剧情状态生效。关闭后仍显示剧情时间。')}</div>`;
  if(page==='assign9'){
   const ids=b.links[who9(c,f)]||[];
@@ -515,15 +515,208 @@ function library9(page,session,c,btn,head,esc){
    return list.length?'<h4>'+esc(book.title)+'</h4><div class="card">'+list.map(v=>`<label class="row"><span class="grow cut">${esc(v.title)}<small style="display:block">${v.on===false?'已停用':v.local===s.id&&!s.solo?'旧档已启用':scopes9[v.scope]}</small></span><input type="checkbox" data-entry9="${v.id}" ${ids.includes(v.id)?'checked':''}></label>`).join('')+'</div>':''
   }).join('')}${btn('提示词','打开提示词书架','row link')}</div>`
  }
- if(page==='entry9'&&(builtin||book)){
-  const v=e||{title:'',text:'',scope:'chat',on:true},val=builtin?g[session.edit9]??defaults[session.edit9]??'':v.text;
-  return title('book9',builtin||'编辑条目',btn('lib9save','保存','done'))+`<div class="scroll books9">${builtin?'':`<div class="card"><input class="field" id="name9" maxlength="64" placeholder="条目名称" value="${esc(v.title)}"><label class="row"><span>收录到</span><select id="in9">${b.books.map(x=>`<option value="${x.id}" ${x===book?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label><label class="row"><span>应用范围</span><select id="scope9">${Object.entries(scopes9).map(([k,n])=>`<option value="${k}" ${v.scope===k?'selected':''}>${n}</option>`).join('')}</select></label><label class="row"><span class="grow">全局应用</span><input id="all9" type="checkbox" ${v.global?'checked':''}></label><label class="row"><span class="grow">启用</span><input id="on9" type="checkbox" ${v.on!==false?'checked':''}></label></div>`}${tip(builtin?'当前酒馆账号共享。请保留所需的 JSON 与 &lt;qq&gt; 格式。':'非全局条目请在 QQ 聊天右上角「•••」中勾选。识别好友发生在选择角色前，仅使用全局或旧档识别指令。')}${v.local?tip('旧版条目沿用原对话范围。')+'<label class="row">保留旧对话应用<input id="old9" type="checkbox" checked></label>':''}<textarea id="text9" rows="${builtin?15:8}" placeholder="写下提示词…">${esc(val)}</textarea>${tip('可用 {{char}}、{{user}}、{{world}} 和 {{time}}。启用的文字会发送给所选模型。')}${builtin?btn('lib9reset','恢复默认','row link'):e?btn('lib9delete','删除条目','row danger'):''}</div>`
+
+ if(page==='book9'&&fixed){
+  return title('提示词','系统与全局',btn('lib9core','保存','done'))+`<div class="scroll books9 studio10">${transferBar('core',btn)}<section class="paper10"><div class="cap10">全局指令 <span>所有角色共用</span></div><textarea id="core10" spellcheck="false" aria-label="全局指令" placeholder="输入全局指令…">${esc(coreText10(g))}</textarea></section>${tip('可在同一框中编辑。保留【分区标题】可分别用于聊天、动态和识别。仅写普通文字时，作为全局补充，其他规则保留。')}${btn('lib9default','恢复默认草稿','link')}</div>`
  }
- if(page==='book9'&&(fixed||book)){
-  const list=fixed?Object.entries(fixed9).map(([k,n])=>entry(k,n,'全局')):all.filter(v=>v.book===book.id).map(v=>entry(v.id,v.title,v.on===false?'已停用':v.global?'全局':v.local?'旧档':'按好友'));
-  return title('提示词',fixed?'系统与全局':book.title,fixed?'':btn('lib9new','＋ 条目','done'))+'<div class="scroll books9"><h4>'+list.length+' 个条目</h4><div class="card">'+list.join('')+'</div>'+(!list.length?btn('lib9new','写下第一条提示词','row link'):'')+(fixed?'':btn('lib9rename','修改书名','row link')+(!list.length?btn('lib9drop','删除空书','row danger'):''))+'</div>'
+ if(page==='entry9'&&book){
+
+  const v=e||{title:'',text:'',scope:'chat',on:true};
+
+  return title('book9',e?'编辑提示词':'新建提示词',btn('lib9save','保存','done'))+`<div class="scroll books9 studio10"><section class="paper10"><input id="name9" maxlength="64" placeholder="为这条提示词命名" value="${esc(v.title)}"><textarea id="text9" rows="7" placeholder="写下语气、相处习惯或场景规则…">${esc(v.text)}</textarea></section><div class="seg10"><label><input name="apply10" type="radio" id="all9" ${v.global?'checked':''}>全局</label><label><input name="apply10" type="radio" ${!v.global?'checked':''}>非全局 · 按好友</label></div>${tip('非全局条目在好友聊天的「••• → 提示词书架」勾选。')}<div class="card"><label class="row"><span>收录到</span><select id="in9">${b.books.map(x=>`<option value="${x.id}" ${x===book?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label><label class="row"><span>使用时机</span><select id="scope9">${Object.entries(scopes9).map(([k,n])=>`<option value="${k}" ${v.scope===k?'selected':''}>${n}</option>`).join('')}</select></label><label class="row"><span>启用</span><input id="on9" type="checkbox" ${v.on!==false?'checked':''}></label>${v.local?'<label class="row">保留旧对话应用<input id="old9" type="checkbox" checked></label>':''}</div>${tip('支持 {{char}}、{{user}}、{{world}}、{{time}}。')}${e?btn('lib9delete','删除此条目','danger'):''}</div>`
+
  }
- return title('home','提示词',btn('lib9create','＋ 新书','done'))+`<div class="scroll books9"><h1>我的书架</h1>${tip('同一酒馆账号共享 · '+(b.books.length+1)+' 本书 · '+(7+all.length)+' 个条目')}<div class="grid9">${cover('core','系统与全局','7 条 · 内置',0)}${b.books.map((x,i)=>cover(x.id,x.title,all.filter(v=>v.book===x.id).length+' 条 · 自定义',i+1)).join('')}${btn('lib9create','<b>＋</b>新建书本','new9')}</div>${tip('点书封查看条目。非全局条目可在 QQ 聊天设置中勾选。单次对话的回复风格在手机设置中修改。')}</div>`
+
+ if(page==='book9'&&book){
+  const list=all.filter(v=>v.book===book.id);
+  return title('提示词','提示词集',btn('lib9options','•••','more10','aria-label="书本选项"'))+`<div class="scroll books9 studio10"><section class="mast10 tone${(b.books.indexOf(book)+1)%6}"><div class="mini10"></div><div class="grow"><small>我的书架　/　${list.length} 条</small><h2>${esc(book.title)}</h2><span>${list.filter(x=>x.on!==false).length} 条已启用</span></div></section>${transferBar('book',btn)}${list.length?`<div class="list10">${list.map(v=>btn('lib9edit'+v.id,`<div><b class="cut">${esc(v.title)}</b><em>${v.on===false?'停用':v.global?'全局':v.local?'旧档':'按好友'}</em></div><p>${esc(v.text.slice(0,120))}</p><small>${scopes9[v.scope]||'私聊'}　›</small>`,'entry10')).join('')}</div>`:`<div class="empty10"><svg viewBox="0 0 112 82" fill="none"><path d="M15 13Q39 8 56 22Q75 8 97 13V64Q74 60 56 73Q34 60 15 64Z" fill="currentColor" opacity=".18"/><path d="M15 13Q39 8 56 22Q75 8 97 13V64Q74 60 56 73Q34 60 15 64ZM56 22V73M25 27L44 31M25 38L44 42M67 31L87 27M67 42L80 40" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M82 9v17l6-4 6 4V9Z" fill="#efab6c"/></svg><b>从第一条提示词开始</b><span>写一段相处习惯，或导入已有的文字。</span></div>`}${btn('lib9new','＋　新建提示词','cta10')}</div>`
+ }
+ return title('home','提示词',btn('lib9create','＋ 新书','done'))+`<div class="scroll books9"><h1>我的书架</h1>${tip('同一酒馆账号共享 · '+b.books.length+' 本自定义书 · '+all.length+' 个条目')}${transferBar('shelf',btn)}<div class="grid9">${cover('core','系统与全局','统一编辑',0)}${b.books.map((x,i)=>cover(x.id,x.title,all.filter(v=>v.book===x.id).length+' 条 · 自定义',i+1)).join('')}${btn('lib9create','<b>＋</b>新建书本','new9')}</div></div>`
+
+
+
+
+
+}
+
+function transferBar(kind,btn){
+ const label={save:'存档',shelf:'书架',book:'条目',core:'全局'}[kind];
+ const icon=(d)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v5q0 2 2 2h12q2 0 2-2v-5 '+d+'"/></svg>';
+ return '<div class="io10">'+btn('lib9ioi'+kind,icon('M12 3v12m-5-5 5 5 5-5')+'导入'+label)+btn('lib9ioe'+kind,icon('M12 15V3M7 8l5-5 5 5')+'导出'+label)+'</div>'
+}
+function coreText10(g){
+ return Object.entries(fixed9).map(([k,n])=>'【'+n+'】\n'+(g[k]??defaults[k]??'')).join('\n\n')
+}
+function parseCore10(raw,g={}){
+ const next={...g},seen=new Set();let key='all',part=[];
+ function flush(){if(part.length||seen.has(key))next[key]=part.join('\n').trim()}
+ for(const line of raw.replace(/\r/g,'').split('\n')){
+  const k=Object.keys(fixed9).find(k=>line.trim()==='【'+fixed9[k]+'】');
+  if(!k){part.push(line);continue}
+  if(seen.has(k))throw Error('分区重复：'+fixed9[k]);
+  flush();seen.add(k);key=k;part=[]
+ }
+ flush();return next
+}
+function ensure10(ok,msg='文件格式不匹配，请检查内容'){if(!ok)throw Error(msg)}
+function picture10(pic){
+ if(typeof pic!=='string')return false;
+ if(/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(pic))return true;
+ try{const u=new URL(pic);return /^https:\/\//i.test(pic)&&!u.username&&!u.password&&!/\s/.test(pic)}catch{return false}
+}
+function stickers10(data){
+ const rows=typeof data==='string'?data.split(/\r?\n|[,，](?=\s*[^|,\n，]+\s*\|\s*(?:https:\/\/|data:image\/))/i).map(v=>v.trim()).filter(Boolean):data?.stickers??data;
+ ensure10(Array.isArray(rows)&&rows.length,'没有找到表情包');
+ return rows.map((r,i)=>{
+  if(typeof r==='string'){const [name,pic,...rest]=r.split('|');r={name,pic,desc:rest.join('|')}}
+  const name=String(r?.name??r?.名字??'').trim(),pic=String(r?.pic??r?.url??r?.图链??'').trim(),desc=String(r?.desc??r?.description??r?.形容??'').trim();
+  ensure10(name&&!/[|\n\r]/.test(name)&&picture10(pic),'第 '+(i+1)+' 条格式有误，请检查名字和 HTTPS 图链');
+  return {name,pic,desc}
+ })
+}
+function phone10(raw,s){
+ const o=raw?.format==='sealphone-save'?raw.state:raw;
+ ensure10(o&&Array.isArray(o.people)&&typeof o.id==='string'&&['custom','st'].includes(o.mode),'请选择海豹机存档 JSON');
+ const v=structuredClone(o);
+ for(const k of ['id','solo','server','model','mode','key','apiKey','secret','endpoint','pace','vision','clips','person','log','__proto__','constructor','prototype'])delete v[k];
+ Object.assign(v,{id:s.id,solo:s.solo,server:s.server,model:s.model,mode:s.mode,vision:false,pace:'',paceError:false});
+ const arr=x=>x==null?[]:(ensure10(Array.isArray(x)),x);
+ function clean(obj){
+  ensure10(obj&&typeof obj==='object'&&!Array.isArray(obj));
+  for(const key of ['name','nick','bio','note','world','manual','status','text','style','author'])if(obj[key]!=null)ensure10(typeof obj[key]==='string');
+  for(const key of ['pic','cover','wallpaper','self','other'])if(obj[key])ensure10(picture10(obj[key]),'存档中包含不受支持的图片地址');
+  if(obj.plot)ensure10(typeof obj.plot==='object'&&!Array.isArray(obj.plot));
+  if(obj.time!=null)ensure10(Number.isFinite(obj.time));
+  if(obj.plot)for(const k of ['clock','year','day','weekday'])if(obj.plot[k]!=null)ensure10(!/[<>"'&]/.test(String(obj.plot[k])));
+  if(obj.depth!=null)ensure10(Number.isInteger(obj.depth)&&obj.depth>=0&&obj.depth<=200);
+  if(obj.unread!=null)ensure10(Number.isSafeInteger(obj.unread)&&obj.unread>=0);
+  if(obj.likes!=null)ensure10(Number.isSafeInteger(obj.likes))
+ }
+ for(const f of [v,...v.people,...arr(v.removed)]){
+  clean(f);
+  if(f!==v){ensure10(f.name?.trim()&&Array.isArray(f.log));for(const m of f.log){clean(m);ensure10(typeof m.text==='string')}}
+  for(const p of arr(f.posts)){clean(p);for(const m of arr(p.comments))if(typeof m!=='string')clean(m)}
+  for(const h of arr(f.history))ensure10(picture10(h))
+ }
+ v.posts??=[];v.active=Number.isInteger(v.active)&&v.people[v.active]?v.active:0;
+ v.wall=[0,1,2].includes(v.wall)?v.wall:0;v.depth??=4;
+ v.stickers=arr(v.stickers).length?stickers10(v.stickers):[];
+ return v
+}
+function restore10(ui,v,undo=false){
+ const {api}=ui,session=api.session;
+ if(api.busy||api.sync()||!session.id||session.id!==v.id||session.solo!==v.solo)return ui.notify('对话已变化或正在生成，请重试');
+ api.pauseAuto();const previous=structuredClone(session.state);
+ session.state=v;session.quoting=session.chosen=null;initPeople(session);session.undo10=undo?null:previous;
+ api.schedule();api.save();ui.reset();ui.notify(undo?'已恢复原记录':'已导入 · 设置内可撤销')
+}
+function package10(kind,session,c){
+ const s=session.state,b=shelf9(c);
+ if(kind==='save')return {format:'sealphone-save',version:1,state:{...s,server:undefined,model:undefined,key:undefined,apiKey:undefined,secret:undefined}};
+ if(kind==='stickers')return s.stickers||[];
+ const core=kind==='book'?undefined:coreText10(socialSettings(c));
+ const books=b.books.filter(x=>kind==='shelf'||kind==='book'&&x.id===session.book9).map(x=>({title:x.title,entries:b.entries.filter(v=>v.book===x.id).map(({title,text,scope,on,global})=>({title,text,scope,on,global}))}));
+ return {format:'sealphone-prompts',core,books}
+}
+function plain10(kind,data){
+ if(kind==='stickers')return data.map(x=>[x.name,x.pic,(x.desc||'').replace(/[\r\n]+/g,' ')].join('|')).join('\n');
+ if(kind==='core')return data.core;
+ const blocks=['# sealphone prompts 1'];
+ const add=(head,text)=>blocks.push('@@ '+JSON.stringify(head)+'\n'+text.replace(/^(\\*)@@ /gm,'\\$1@@ '));
+ if(data.core!=null)add({core:true},data.core);
+ for(const b of data.books){add({book:b.title},'');for(const {text,...meta} of b.entries)add(meta,text)}
+ return blocks.join('\n')
+}
+function books10(input,name){
+ if(typeof input==='string'){
+  if(!input.startsWith('# sealphone prompts 1\n'))return {books:[{title:name,entries:[{title:name,text:input}]}]};
+  const out={books:[]};let book;
+  for(const block of (input+'\n').split(/^@@ /m).slice(1)){
+   const i=block.indexOf('\n'),meta=JSON.parse(block.slice(0,i)),text=block.slice(i+1).replace(/\n$/,'').replace(/^\\(\\*)@@ /gm,'$1@@ ');
+   if(meta.core)out.core=text;
+   else if(meta.book){book={title:meta.book,entries:[]};out.books.push(book)}
+   else{ensure10(book);book.entries.push({...meta,text})}
+  }
+  return out
+ }
+ if(Array.isArray(input))return {books:[{title:name,entries:input}]};
+ if(input?.entries&&Array.isArray(input.entries))return {books:[input]};
+ if(typeof input?.text==='string'||typeof input?.content==='string')return {books:[{title:name,entries:[input]}]};
+ ensure10(Array.isArray(input?.books));return input
+}
+function merge10(input,b,bookId,name){
+ const data=books10(input,name),copy=structuredClone(b);let count=0,globals=0,skipped=0;
+ for(const book of data.books){
+  ensure10(Array.isArray(book?.entries));
+  const title=String(book.title||book.name||name).trim()||'导入提示词';
+  let target=copy.books.find(x=>bookId?x.id===bookId:x.title===title);
+  if(!target){target={id:uid9(),title};copy.books.push(target)}
+  for(let v of book.entries){
+   if(typeof v==='string')v={text:v};
+   const text=v?.text??v?.content??v?.prompt;ensure10(typeof text==='string'&&text.trim(),'条目缺少正文');
+   const title=String(v.title||v.name||text.trim().slice(0,24)),scope=Object.hasOwn(scopes9,v.scope)?v.scope:'chat',global=v.global===true;
+   ensure10(scope!=='scan'||global,'识别好友条目须设为全局');
+   if(copy.entries.some(x=>x.book===target.id&&x.title===title&&x.text===text&&x.scope===scope&&!!x.global===global)){skipped++;continue}
+   copy.entries.push({id:uid9(),book:target.id,title,text,scope,global,on:v.on!==false});
+   count++;if(global)globals++
+  }
+ }
+ return {copy,count,globals,skipped,core:data.core}
+}
+function transfer10(ui,kind,importing,done){
+ const {api,context,esc,notify,$}=ui,session=api.session,s=session.state,save=kind==='save',stickers=kind==='stickers',core=kind==='core',suffix=save?'手机存档':stickers?'表情包':core?'全局指令':kind==='book'?'本书条目':'提示词书架';
+ const io=importing?'导入':'导出',label=io+suffix,tip=save?'仅当前线路 · 包括私聊和图片，不含 API 密钥或提示词书架。':stickers?'名字|图链|形容　每行一条，也可以用逗号隔开。图链请用 HTTPS。':core?'TXT 可直接编辑。导入后先预览草稿，点击保存才生效。':'支持普通 TXT、海豹机书本和 JSON 条目。全局条目会应用于所有角色。';
+ if(!importing){
+  const data=package10(kind,session,context());
+  if(core)data.core=$('#core10').value;
+  if(stickers&&!data.length)return notify('还没有表情包');
+  popup(ui,label,`<p>${tip}</p><div class="io10">${save?'':'<button data-do="txt">TXT 纯文本</button>'}<button data-do="json">JSON 文件</button></div>`,'',(k,q,close)=>{
+   const txt=k==='txt',body=txt?plain10(kind,data):JSON.stringify(data,null,2);
+   const a=document.createElement('a');a.download='海豹机-'+suffix+'-'+Date.now()+'.'+k;
+   a.href=URL.createObjectURL(new Blob([body],{type:txt?'text/plain;charset=utf-8':'application/json'}));
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);close();if(stickers)done()
+  });return
+ }
+ const box=popup(ui,label,`<p>${tip}</p><label class="file10">选择 ${save?'JSON':'TXT 或 JSON'} 文件<input type="file" accept="${save?'.json':'.txt,.json'}" aria-label="选择导入文件"></label>${save?'':'<textarea rows="5" placeholder="也可以直接粘贴内容"></textarea>'}<small class="report10" role="status"></small>`,'检查',(k,q,close)=>{
+  if(k!=='ok')return;
+  process(q('textarea')?.value||'', '导入提示词',false)
+ });
+ const report=box.querySelector('.report10'),file=box.querySelector('input');
+ if(save)box.querySelector('[data-do=ok]').hidden=true;
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f)return;
+  try{ensure10(f.size<=64*1024*1024,'文件大于 64 MB');const text=await f.text();if(box.isConnected)process(text,f.name.replace(/\.[^.]+$/,''),/\.json$/i.test(f.name))}
+  catch(err){report.textContent=err.message}finally{file.value=''}
+ };
+ function process(raw,name,json){
+  try{
+   ensure10(!api.sync()&&api.session===session&&!api.busy,'请在原对话空闲时重试');
+   const txt=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+   ensure10(txt.trim(),'请选择文件或粘贴内容');
+   let data=txt;
+   if(json||save||/^\s*[\[{]/.test(txt)){try{data=JSON.parse(txt)}catch{ensure10(!json&&!save,'JSON 格式错误')}}
+   const confirm=(msg,apply)=>confirm7(ui,label,msg,'确认导入',()=>{if(api.busy)return notify('请等待生成结束');api.pauseAuto();apply()});
+   if(save){
+    const v=phone10(data,s);
+    return confirm('将替换当前'+(s.solo?'独立线':'正文线')+'，共 '+v.people.length+' 位好友、'+v.people.reduce((n,f)=>n+f.log.length,0)+' 条消息。保留当前连接，关闭识图与主动互动。切换线路或刷新前可在设置撤销。',()=>restore10(ui,v))
+   }
+   if(stickers){
+    const rows=stickers10(data),seen=new Set((s.stickers||[]).map(x=>x.name));
+    const fresh=rows.filter(x=>!seen.has(x.name)&&seen.add(x.name));
+    ensure10(fresh.length,'名字均已存在，没有重复添加');
+    return confirm('新增 '+fresh.length+' 张，跳过 '+(rows.length-fresh.length)+' 个同名项。展示时会访问对应图床。',()=>{s.stickers=(s.stickers||[]).concat(fresh);api.save();done()})
+   }
+   const c=context(),g=socialSettings(c);
+   if(core){
+    const value=typeof data==='string'?data:data?.core;ensure10(typeof value==='string','需要全局指令 TXT 或 JSON');
+    const parsed=parseCore10(value,g);box.remove();$('#core10').value=coreText10(parsed);notify('已载入草稿，保存后生效');return
+   }
+   const r=merge10(data,shelf9(c),kind==='book'?session.book9:null,name);
+   const rules=kind==='shelf'&&typeof r.core==='string'?parseCore10(r.core,g):null;
+   ensure10(r.count||rules||r.copy.books.length>shelf9(c).books.length,'没有新条目，请检查是否重复或选错文件');
+   confirm('新增 '+r.count+' 条，其中全局 '+r.globals+' 条，跳过重复 '+r.skipped+' 条。'+(rules?'将替换系统与全局指令。':'')+'仅导入信任的内容。',()=>{if(rules)c.extensionSettings.sealphoneRules=rules;persist9(c,r.copy);done()})
+  }catch(err){report.textContent=err.message||'无法读取文件'}
+ }
 }
 
 
@@ -532,7 +725,20 @@ function libraryClick9(k,ui){
  const {api,context,render,notify,$,esc}=ui,c=context(),b=shelf9(c),session=api.session,s=session.state,f=s.person;
  const book=b.books.find(x=>x.id===session.book9),e=b.entries.find(x=>x.id===session.edit9);
  function go(page){ui.page=page;render();return true}
- function persist(page){api.pauseAuto();persist9(c,b);go(page);notify('已保存');return true}
+ function persist(page){api.pauseAuto();persist9(c,b);go(page);if(page!=='book9')notify('已保存');return true}
+ if(k.startsWith('lib9io')){transfer10(ui,k.slice(7),k[6]==='i',render);return true}
+ if(k==='lib9undo'){
+  if(session.undo10&&!api.busy)confirm7(ui,'撤销导入','将回到导入前的当前线路，之后的修改也会丢失。','确认恢复',()=>restore10(ui,session.undo10,true));return true
+ }
+ if(k==='lib9options'){
+  const opts=['修改书名'];if(!b.entries.some(x=>x.book===book.id))opts.push('删除空书');
+  select8(ui.p,$('.more10'),opts,-1,i=>libraryClick9(i?'lib9drop':'lib9rename',ui));return true
+ }
+ if(k==='lib9core'){
+  try{c.extensionSettings.sealphoneRules=parseCore10($('#core10').value,g);return persist('提示词')}catch(err){notify(err.message);return true}
+ }
+ if(k==='lib9default'){$('#core10').value=coreText10({});notify('保存后生效');return true}
+
  if(k.startsWith('lib9open')){session.book9=k.slice(8);return go('book9')}
  if(k==='lib9new'||k.startsWith('lib9edit')){session.edit9=k.slice(8);return go('entry9')}
  if(k==='lib9create'||k==='lib9rename'){
@@ -551,12 +757,12 @@ function libraryClick9(k,ui){
   b.links[who9(c,f)]=Array.from(ui.root.querySelectorAll('[data-entry9]:checked'),x=>x.dataset.entry9);
   return persist('details')
  }
- if(k==='lib9reset'){$('#text9').value=defaults[session.edit9]||'';return true}
+
  if(k==='lib9save'){
   const text=$('#text9').value;
-  if(fixed9[session.edit9]){
-   c.extensionSettings.sealphoneRules={...socialSettings(c),[session.edit9]:text};return persist('book9')
-  }
+
+
+
   const title=$('#name9').value.trim(),global=$('#all9').checked,scope=$('#scope9').value;
   if(!title||!text.trim()){notify('请填写条目名称和内容');return true}
   if(!global&&scope==='scan'&&!$('#old9')?.checked){notify('识别好友条目需要开启全局应用');return true}
@@ -654,7 +860,7 @@ function amount(n){return (n/100).toFixed(2)}
 function messageText(m){
  if(m.recalled)return m.mine?'[用户撤回了自己的一条消息]':'[用户撤回了角色的一条消息]';
  const label=m.money?'[虚拟红包 ¥'+amount(m.money)+(m.claimed?' 已领取':' 未领取')+']':m.voice?'[语音]':m.sticker?'[表情包]':m.pic?'[图片]':m.imagined?'[图片描述]':'';
- return label+m.text
+ return label+m.text+(m.sticker&&m.desc?'（'+m.desc+'）':'')
 }
 
 function vision8(systemPrompt,prompt,recent,on){
@@ -692,7 +898,7 @@ function incoming(parts,s,f,c,auto=false){
    if(item[1]==='图片'){m.imagined=true;m.text=item[2]}
    if(item[1]==='表情包'){
     const match=s.stickers?.find(t=>t.name===item[2]);
-    if(match){m.sticker=true;m.pic=match.pic;m.text=match.name}
+    if(match){m.sticker=true;m.pic=match.pic;m.text=match.name;m.desc=match.desc}
    }
   }
   result.push(m)
@@ -700,8 +906,8 @@ function incoming(parts,s,f,c,auto=false){
  return result
 }
 function mediaRules(c,s){
- const names=(s.stickers||[]).map(v=>v.name);
- return (socialSettings(c).media??defaults.media)+'\n可用表情包名称：'+JSON.stringify(names)
+ const names=(s.stickers||[]).map(v=>v.desc?{名称:v.name,含义:v.desc}:v.name);
+ return (socialSettings(c).media??defaults.media)+'\n表情包只按名称发送，含义仅供参考。可用表情包：'+JSON.stringify(names)
 }
 function bubble(m,i,log,btn,esc){
  const key='msg'+i;
@@ -780,13 +986,13 @@ function chatTools(ui,guard){
  }
  function gallery(sticker){
   let pic='',loading=false;
-  const box=popup(ui,sticker?'添加表情包':'发送图片',`<label class="upload7"><img hidden alt="预览"><span>＋ 从相册选择</span><input type="file" accept="image/jpeg,image/webp,image/png,image/gif" aria-label="选择图片"></label><input class="field" type="url" placeholder="或粘贴 HTTPS 图片直链" aria-label="图片直链"><input class="field caption7" maxlength="${sticker?40:500}" aria-label="${sticker?'表情包名称':'图片说明'}" placeholder="${sticker?'表情包名称':'图片说明（可选）'}"><small>${state().vision?'已开启识图，近期图片会发给当前模型。':'识图已关闭，仅发送名称或说明。'}直链会从对应图床加载，本地图片保存在本对话。</small>`,sticker?'添加':'发送',(k,q,close)=>{
+  const box=popup(ui,sticker?'添加表情包':'发送图片',`<label class="upload7"><img hidden alt="预览"><span>＋ 从相册选择</span><input type="file" accept="image/jpeg,image/webp,image/png,image/gif" aria-label="选择图片"></label><input class="field" type="url" placeholder="或粘贴 HTTPS 图片直链" aria-label="图片直链"><input class="field caption7" maxlength="${sticker?40:500}" aria-label="${sticker?'表情包名称':'图片说明'}" placeholder="${sticker?'表情包名称':'图片说明（可选）'}">${sticker?'<input class="field" id="desc10" maxlength="300" placeholder="形容或使用场景（可选）">':''}<small>${state().vision?'已开启识图，近期图片会发给当前模型。':'识图已关闭，仅发送名称或说明。'}直链会从对应图床加载，本地图片保存在本对话。</small>`,sticker?'添加':'发送',(k,q,close)=>{
    if(loading||!pic||!q('img').naturalWidth)return notify('请选择可预览的图片');
    const text=q('.caption7').value.trim();
    if(sticker){
-    if(!text)return notify('请给表情包取个名字');
+    if(!text||text.includes('|'))return notify('请给表情包取个名字');
     const library=state().stickers??=[];if(library.some(x=>x.name===text))return notify('已有同名表情包');
-    library.push({name:text,pic});api.save();close();stickers();return
+    library.push({name:text,pic,desc:q('#desc10').value.trim()});api.save();close();stickers();return
    }
    if(send({pic,text}))close()
   });
@@ -813,12 +1019,13 @@ function chatTools(ui,guard){
  }
  function stickers(manage=false){
   const list=state().stickers||[];
-  popup(ui,'我的表情包',`<div class="packs7"><button data-do="addPack" aria-label="添加表情包">＋</button>${list.map((x,i)=>`<button data-do="pack${i}" aria-label="${manage?'删除':'发送'}${esc(x.name)}"><img referrerpolicy="no-referrer" src="${esc(x.pic)}"><span class="cut">${manage?'− ':''}${esc(x.name)}</span></button>`).join('')}</div><div class="emoji7">${Array.from('🥺🤍😭🥰😶😘🥲😡😎🤭🐈🍓🦭🫶😴🙄').map(ch=>`<button data-do="em${ch}">${ch}</button>`).join('')}</div>`,manage?'完成':'管理',(k,q,close)=>{
+  popup(ui,'我的表情包',`<div class="io10"><button data-do="import10">导入表情包</button><button data-do="export10">导出表情包</button></div><div class="packs7"><button data-do="addPack" aria-label="添加表情包">＋</button>${list.map((x,i)=>`<button data-do="pack${i}" aria-label="${manage?'删除':'发送'}${esc(x.name)}"><img referrerpolicy="no-referrer" src="${esc(x.pic)}"><span class="cut">${manage?'− ':''}${esc(x.name)}</span></button>`).join('')}</div><div class="emoji7">${Array.from('🥺🤍😭🥰😶😘🥲😡😎🤭🐈🍓🦭🫶😴🙄').map(ch=>`<button data-do="em${ch}">${ch}</button>`).join('')}</div>`,manage?'完成':'管理',(k,q,close)=>{
+   if(k==='import10'||k==='export10')return transfer10(ui,'stickers',k==='import10',()=>stickers());
    if(k==='ok')return stickers(!manage);
    if(k==='addPack')return gallery(true);
    if(k.startsWith('em')){ui.draft+=k.slice(2);close();$('#draft').value=ui.draft;$('#draft').focus();return}
    const i=+k.slice(4),x=list[i];if(!x)return;
-   if(manage){list.splice(i,1);api.save();stickers(true)}else if(send({pic:x.pic,sticker:true,text:x.name}))close()
+   if(manage){list.splice(i,1);api.save();stickers(true)}else if(send({pic:x.pic,sticker:true,text:x.name,desc:x.desc}))close()
   })
  }
 
@@ -1103,6 +1310,11 @@ nav .hasDot{position:relative}nav .hasDot:after{content:"";position:absolute;rig
 
 
 mount(theme+`
+.io10{display:flex;gap:9px;margin:13px 0 17px}.io10 button,.file10{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--blue);background:var(--paper);border-radius:14px;min-height:42px;font-size:14px;font-weight:550;box-shadow:0 2px 9px #283e6409,inset 0 0 0 1px var(--line)}.io10 svg{width:17px;height:17px}.file10{position:relative;overflow:hidden;margin:12px 0;padding:10px;background:#128cff14}.file10 input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.panel7 .report10{color:#ef5645;margin:10px}
+.studio10{padding:10px 17px 36px}.mast10{display:flex;flex-direction:row;align-items:center;gap:17px;padding:20px;border-radius:23px;background:radial-gradient(circle at 85% -60%,#ffffff4a,transparent 74%),var(--cloth);color:white;box-shadow:0 7px 16px #1f304414}.mast10 small,.mast10 span{font-size:12px;color:#fffd}.mast10 h2{font-size:23px;margin:5px 0;overflow-wrap:anywhere}.mini10{flex:none;position:relative;width:58px;height:79px;background:linear-gradient(90deg,#0002 10%,#fff4 11%,#fff2 13%,#fff1);transform:rotate(-8deg);border-radius:3px 8px 8px 3px;box-shadow:0 2px #f7e9cf,0 5px #0002,0 12px 17px #1d102626,inset 0 0 0 1px #fff4}.mini10:before{content:'';position:absolute;top:23px;left:16px;width:28px;height:5px;border-block:1px solid #ffedcf}.mini10:after{content:'';position:absolute;top:0;right:9px;width:8px;height:16px;background:#ffe6ad;clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
+.empty10{display:grid;justify-items:center;gap:10px;text-align:center;padding:32px 8px 25px}.empty10 svg{width:104px;height:80px;color:#7487a8;margin-bottom:7px}.empty10 b{font-size:18px}.empty10 span{font-size:13px;color:var(--sub)}.cta10{display:block;position:sticky;bottom:4px;z-index:1;margin:14px auto;padding:13px 23px;border-radius:26px;background:var(--blue);color:white;font-weight:600;box-shadow:0 6px 15px #108aff26}.more10{font-weight:bold;letter-spacing:2px}
+.entry10,.paper10{width:100%;text-align:left;background:var(--paper);border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 4px 14px #223e6208}.entry10 div,.cap10{display:flex;align-items:center;justify-content:space-between;gap:10px}.entry10 em{font-size:11px;flex:none;font-style:normal;padding:4px 9px;color:var(--blue);background:#258bff12;border-radius:12px}.entry10 p{font-size:14px;line-height:1.55;color:var(--sub);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:8px 0}.cap10,#name9{width:100%;border-bottom:1px solid var(--line);font-size:18px;font-weight:650;padding:3px 0 13px}.cap10 span{font-size:12px;color:var(--sub);font-weight:400}.paper10 textarea{padding:12px 0 0;border-radius:0;line-height:1.8;font-size:15px}.paper10 #core10{height:min(52dvh,428px)}#phone .paper10 textarea:focus{box-shadow:none}.seg10{display:flex;padding:4px;border-radius:13px;background:#8282911c;gap:4px}.seg10 label{flex:1;padding:9px 0;position:relative;cursor:pointer;font-size:14px;text-align:center;color:var(--sub)}.seg10 label:has(:checked){color:var(--ink);font-weight:600;background:var(--paper);box-shadow:0 2px 6px #18233c18;border-radius:10px}.seg10 input{position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}.seg10 label:focus-within{box-shadow:0 0 0 1px #108aff40}.studio10 .danger{display:block;margin:16px auto}
+
 .books9 h1{margin-bottom:4px}.grid9{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 20px;margin:24px 12px 30px}.cover9,.new9{aspect-ratio:.77;width:100%;border-radius:5px 13px 13px 5px;position:relative;text-align:left}
 .cover9{box-shadow:0 2px 0 #faf5eb,0 4px 0 #e4ded6,0 6px 0 #fff9ee,0 7px 0 #0002,0 12px 14px -5px #11284645}
 .folio9{position:absolute;inset:0;border-radius:inherit;background:linear-gradient(100deg,#fff2,transparent 45%,#1112),var(--cloth);color:#fff9ee;overflow:hidden;display:flex;flex-direction:column;padding:17% 10% 12% 17%;box-shadow:inset 0 0 0 1px #fff2}
