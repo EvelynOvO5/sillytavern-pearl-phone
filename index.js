@@ -332,7 +332,7 @@ function web13(url){
  try{if(typeof url!=='string'||url.length>4096)return '';const u=new URL(url);if(!/^https?:$/.test(u.protocol)||u.username||u.password)return '';u.protocol='https:';return u.href}catch{return ''}
 }
 function track13(x,source){
- const str=v=>String(v??'').trim().slice(0,160),artist=x?.artist||x?.singer||x?.artists||x?.ar;
+ const str=v=>String(v??'').trim().slice(0,160),artist=x?.artist||x?.author||x?.singer||x?.artists||x?.ar;
  const title=str(x?.song||x?.name||x?.title),id=str(x?.id??x?.hash??x?.mid),url=web13(x?.url);
  if(!title||(!id&&!url&&source!==-1))return null;
  return {source,id,title,artist:str(Array.isArray(artist)?artist.map(a=>a.name||a).join(' / '):artist),cover:web13(x.cover||x.pic||x.al?.picUrl||x.album?.picUrl),picId:str(x.pic_id),lyricId:str(x.lyric_id),url:source<0||source===3?url:'',lrc:web13(x.lrc)}
@@ -346,6 +346,32 @@ function radioUrl(source,type,value){
 function radioRows(x,src){
  const a=x?.data?.list??x?.data?.songs??x?.data??x?.playlist?.tracks??x?.result?.songs??x;
  return (Array.isArray(a)?a:[a]).slice(0,2000).map(t=>track13(t,src)).filter(Boolean)
+}
+function playlist14(raw){
+ if(/^[\[{]/.test(raw)||/^#EXTM3U/i.test(raw))return null;
+ const name=raw.match(/分享歌单\s*[:：]\s*([\s\S]*?)(?=https?:\/\/|$)/i)?.[1]?.trim().replace(/^《|》$/g,'').slice(0,50)||'';
+ if(/^\d{5,18}$/.test(raw))return {ne:raw,name};
+ const short=raw.match(/https?:\/\/163cn\.tv\/([a-zA-Z0-9_-]+)/i)?.[1];
+ const ne=raw.match(/https?:\/\/(?:[a-z0-9-]+\.)*music\.163\.com\/[^\s]*?playlist(?:\/(?:detail\/)?|[/?#][^\s]*?\bid=)(\d{1,18})\b/i)?.[1];
+ const qq=raw.match(/https?:\/\/(?:y|i)\.qq\.com\/[^\s]*?(?:playlist\/|[?&](?:disstid|id)=)(\d+)\b/i)?.[1];
+ if(ne||qq||short)return {name,ne,qq,short};
+ if(/分享歌单\s*[:：]|https?:\/\/(?:(?:[\w-]+\.)*music\.163\.com|163cn\.tv|(?:y|i)\.qq\.com)\//i.test(raw)&&!/\.(?:mp3|flac|m4a|ogg|wav)(?:[?#\s]|$)/i.test(raw))throw Error('未识别到歌单，请粘贴完整歌单链接或网易云歌单 ID。');
+ return null
+}
+async function resolve14(token){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),5000);
+ try{
+  const r=await fetch('https://163cn.tv/'+encodeURIComponent(token),{credentials:'omit',referrerPolicy:'no-referrer',signal:c.signal});
+  const id=playlist14(r.url)?.ne;r.body?.cancel().catch(()=>{});return id
+ }catch{return null}finally{clearTimeout(timer)}
+}
+function netRows14(data){
+ const list=data?.playlist?.tracks??data?.result?.tracks??data?.data?.list??data?.data??data;
+ if(!Array.isArray(list))return [];
+ return list.map(x=>{
+  const id=String(x?.id||'').match(/^\d+$/)?.[0]||x?.url?.match?.(/[?&]id=(\d+)\b/)?.[1]||x?.lrc?.match?.(/[?&]id=(\d+)\b/)?.[1];
+  return track13({...x,id},id?0:-1)
+ }).filter(Boolean)
 }
 function import13(raw,src){
  if(/^[\[{]/.test(raw)&&!raw.startsWith('[00:')){
@@ -501,25 +527,34 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  function importer(){
   const target=tab==='list'?db.lists[index]:null;
   const box=popup(ui,'导入歌单',(target?'<p>追加至 '+E(target.name)+'</p>':'<input class="field" maxlength="50" placeholder="新歌单名称">')+
-   '<textarea rows="4" placeholder="粘贴网易云 / QQ 公开歌单长链接，或每行一首：歌名 | 歌手 | HTTPS 音频 | LRC 链接"></textarea><input type="file" accept=".txt,.json,.m3u,.m3u8" style="width:100%"><p>支持 TXT、JSON、M3U。只有歌名和歌手时，播放时通过当前音源匹配。</p><small role="status"></small>','导入',async(k,q,close)=>{
+   '<textarea rows="4" placeholder="粘贴分享歌单文案、网易云歌单 ID、公开歌单链接，或每行一首：歌名 | 歌手 | HTTPS 音频 | LRC 链接"></textarea><div id="resolve14" hidden><p>自动跳转受限。打开短链后，把浏览器地址栏的长链接或歌单 ID 填在这里。</p><input class="field" id="id14" placeholder="网易云歌单 ID 或完整链接"></div><input type="file" accept=".txt,.json,.m3u,.m3u8" style="width:100%"><p>支持 TXT、JSON、M3U。只有歌名和歌手时，播放时通过当前音源匹配。</p><small role="status"></small>','导入',async(k,q,close)=>{
     const msg=q('small'),ok=q('[data-do=ok]');ok.disabled=true;msg.textContent='正在读取…';
     try{
      const file=q('[type=file]').files[0];if(file?.size>4000000)throw Error('文件请控制在 4 MB 内');
      const raw=(file?await file.text():q('textarea').value).trim();if(!raw)throw Error('请先选择文件或粘贴曲目');
      let tracks;
-     const ne=raw.match(/music\.163\.com\/[^\s]*?playlist(?:\/|\?[^\s]*?\bid=)(\d+)/i),qq=raw.match(/(?:y|i)\.qq\.com\/[^\s]*?(?:playlist\/|[?&](?:disstid|id)=)(\d+)/i);
-     if(ne||qq){
-      const data=await request(ne?'https://api.i-meto.com/meting/api?server=netease&type=playlist&id='+ne[1]:'https://api.vkeys.cn/v2/music/tencent/dissinfo?id='+qq[1]);
-      tracks=radioRows(data,ne?-1:1)
-     }else{
-      if(/^https?:\/\/(?:[^/]+\.)?(?:163\.com|qq\.com|163cn\.tv)\/\S+$/i.test(raw)&&!/\.(mp3|flac|m4a|ogg|wav)(\?|$)/i.test(raw))throw Error('请复制带歌单 ID 的完整链接，短链暂不支持');
-      tracks=import13(raw,db.src)
-     }
+     const share=playlist14(raw);
+     if(share){
+      let {ne,qq,short}=share;
+      if(short&&!ne){
+       const provided=q('#id14').value.trim();
+       ne=provided?playlist14(provided)?.ne:db.shortLinks?.[short];
+       if(!/^\d+$/.test(ne||''))ne=await resolve14(short);
+       if(!ne){q('#resolve14').hidden=false;throw Error('已识别网易云短链，补填 ID 后再点导入。')}
+      }
+      msg.textContent='正在读取歌单…';
+      const data=await request(ne?'https://api.i-meto.com/meting/api?server=netease&type=playlist&id='+ne:'https://api.vkeys.cn/v2/music/tencent/dissinfo?id='+qq);
+      tracks=ne?netRows14(data):radioRows(data,1);
+      if(!tracks.length)throw Error('歌单没有返回曲目，请检查歌单是否公开或稍后再试。');
+      if(!box.isConnected)return;
+      if(short&&ne){db.shortLinks=Object.fromEntries([...Object.entries(db.shortLinks||{}),[short,ne]].slice(-40))}
+      share.key=(ne?'netease:':'qq:')+(ne||qq);
+     }else tracks=import13(raw,db.src);
      if(!box.isConnected)return;if(!tracks.length)throw Error('没有可导入的歌曲');
-     const name=target?.name||q('.field').value.trim()||file?.name.replace(/\.[^.]+$/,'')||'导入歌单 '+db.lists.length;
-     const l=target||{name,tracks:[]},seen=new Set(l.tracks.map(key)),before=l.tracks.length;
+     const name=target?.name||q('.field').value.trim()||share?.name||file?.name.replace(/\.[^.]+$/,'')||'导入歌单 '+db.lists.length;
+     const l=target||(share&&db.lists.find(x=>x.shareKey===share.key))||{name,shareKey:share?.key,tracks:[]},seen=new Set(l.tracks.map(key)),before=l.tracks.length;
      for(const t of tracks)if(!seen.has(key(t))){seen.add(key(t));l.tracks.push(persistTrack(t))}
-     if(!target)db.lists.push(l);index=db.lists.indexOf(l);save();close();view('list');notify('已导入 '+(l.tracks.length-before)+' 首，重复曲目已跳过')
+     if(!db.lists.includes(l))db.lists.push(l);index=db.lists.indexOf(l);save();close();view('list');notify('已导入 '+(l.tracks.length-before)+' 首，重复曲目已跳过')
     }catch(e){msg.textContent=e instanceof TypeError||e instanceof SyntaxError||e.name==='AbortError'?'无法读取，请检查格式或换用曲目清单。':e.message;ok.disabled=false}
    })
  }
