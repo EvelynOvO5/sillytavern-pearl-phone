@@ -563,9 +563,9 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  const audio=new Audio(),live={audio},storeKey='sealMusic13',shelf=()=>context().extensionSettings[storeKey]??={src:0,lists:[{name:'我喜欢的音乐',tracks:[]}],recent:[]};
  audio.preload='auto';audio.setAttribute?.('playsinline','');
  let playback22=null,local22='',needTap22=false;
- const route22=s=>s===4?'网易云 · i-meto':radioSources[s]||'音频直链';
+ const route22=s=>s===5?'网易云 · Qijieya':s===4?'网易云 · i-meto':radioSources[s]||'音频直链';
  const detail22=e=>/^HTTP [45][0-9]{2}$/.test(e?.message)?e.message:e?.name==='AbortError'?'请求超时':e instanceof SyntaxError?'返回格式异常':e?.name==='NotSupportedError'?'格式不支持或链接失效':'网络或跨域失败';
- const routes22=t=>[0,2].includes(t.source)&&/^\d+$/.test(t.id)?[t.source,t.source===0?2:0,4]:[t.source];
+ const routes22=t=>[0,2].includes(t.source)&&/^\d+$/.test(t.id)?(db.originalRoute23?[t.source,5,t.source===0?2:0,4]:[5,t.source,t.source===0?2:0,4]):[t.source];
  function clear22(){
   if(playback22)clearTimeout(playback22.timer);
   playback22=null;needTap22=false;audio.onerror=null;audio.pause();audio.removeAttribute('src');audio.load();playing=false;
@@ -607,7 +607,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   let url=local22||song.url,info;
   if(!url){
    try{
-    const endpoint=s===4?'https://api.i-meto.com/meting/api?server=netease&type=song&id='+encodeURIComponent(song.id):radioUrl(s,'url',song.id);
+    const endpoint=s===5?'https://api.qijieya.cn/meting/?server=netease&type=song&id='+encodeURIComponent(song.id):s===4?'https://api.i-meto.com/meting/api?server=netease&type=song&id='+encodeURIComponent(song.id):radioUrl(s,'url',song.id);
     const data=await request(endpoint,signal);
     if(p!==playback22||attempt!==p.attempt)return;
     info=data?.data??data;if(Array.isArray(info))info=info[0];
@@ -859,7 +859,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   if(!t.cover&&s===0&&t.picId)request(radioUrl(s,'pic',t.picId),signal).then(x=>{if(n===seq&&web13(x.url)){t.cover=web13(x.url);if(valid())root.querySelectorAll('.nowArt').forEach(el=>el.innerHTML=art(t))}}).catch(()=>{});
   try{
    let a=info?.lyric||info?.lyrics||info?.lrc||t.lrc;
-   if(!a&&s>=0&&s!==3&&s!==4)a=await request(radioUrl(s,'lyric',t.lyricId||id),signal);
+   if(!a&&s>=0&&s!==3)a=await request(radioUrl(s>=4?t.source:s,'lyric',t.lyricId||id),signal);
    a=a?.data??a;a=a?.lyric??a?.lrc??a?.original??a;a=a?.lyric??a;
    if(web13(a))a=await request(web13(a),signal,true);
    if(n!==seq||attempt!==playback22?.attempt||lines.length)return;lines=typeof a==='string'?lrc13(a):[]
@@ -1027,7 +1027,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   if(a==='back'&&tab==='player'&&back==='room'&&!friend)return view('home');
 
   if(a==='back'){if(tab==='home')return go('home');return view(tab==='player'?back:tab==='queue'&&song?'player':'home')}
-  if(a==='source')return popup(ui,'音源',radioSources.map((x,i)=>option('s'+i,(db.src===i?'✓　':'')+x)).join('')+'<small>网易云线路失败时，会用相同搜索词或歌曲 ID 尝试备用接口（GD、VKeys、i-meto）。可播放范围取决于音源。</small>','',(k,q,close)=>{db.src=+k.slice(1);save();close();++findSeq;results=[];note='';if(tab==='search'&&query)search();else redraw()})
+  if(a==='source')return popup(ui,'音源',radioSources.map((x,i)=>option('s'+i,(db.src===i?'✓　':'')+x)).join('')+'<p>网易云播放线路</p>'+option('route23',db.originalRoute23?'优先原线路 · 点此改用 Qijieya':'优先 Qijieya · 点此改用原线路')+'<small>搜索与播放分别选源。播放时仅按歌曲 ID 取址，失败后自动切换（Qijieya、GD、VKeys、i-meto）。</small>','',(k,q,close)=>{if(k==='route23'){db.originalRoute23=!db.originalRoute23;save();close();notify(db.originalRoute23?'已优先使用原线路':'已优先使用 Qijieya');return}db.src=+k.slice(1);save();close();++findSeq;results=[];note='';if(tab==='search'&&query)search();else redraw()})
   if(a==='pair'){
    const friends=api.session.state.people;
    return popup(ui,'一起听',option('solo',(friend?'':'✓　')+'自己听')+friends.map((f,i)=>option('p'+i,(f===friend?'✓　':'')+nick(f)+(f.world?' · '+f.world:''))).join('')+'<p>'+(friends.length?'播放时仅这位好友的请求带上歌名、歌手、进度和附近歌词。音乐聊天单独保存，主动聊天可在音乐首页开关。':'打开单人对话并添加 QQ 好友后，就能邀请对方。')+'</p>','',(k,q,close)=>{
