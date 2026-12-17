@@ -565,7 +565,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  let tab='home',back='home',index=0,rows=[],results=[],query='',queue=[],pos=0,song=null,seq=0,findSeq=0,ctrl,friend,owner,lines=[],active=-1,hold=0,mode=0,note='',status='',expanded=false,busy=false,offset=0,playing=false;
  const valid=()=>getPage()==='音乐',redraw=()=>{if(valid()){render();sync(true)}},view=(v)=>{tab=v;offset=0;redraw()},key=t=>JSON.stringify([t.title,t.artist,t.url||'']),same=(a,b)=>a&&b&&key(a)===key(b),has=(l,t)=>l.tracks.some(x=>same(x,t)),nick=f=>f.note||f.name;
 
- let guest=null,roomBack='home',auto16=db.autoChat18===true,asked=-1,session16=0,lastCall=0,heard=0,lastTick=0,lastPos=0,saveAt=0,typing=null,unread=false,draft16='',failed16=false;
+ let guest=null,roomBack='home',auto16=db.autoChat18===true,asked=-1,session16=0,lastAuto=-Infinity,autoEpoch=0,lastTick=0,lastPos=0,saveAt=0,typing=null,unread=false,draft16='',failed16=false;
  let outcome17='';
  function status17(){
   if(!friend)return '未在一起听';
@@ -576,8 +576,8 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   if(!playing||audio.paused)return '等待播放';
   if(document.hidden||!document.hasFocus())return '等待页面回到前台';
   if(draft16.trim())return '正在编辑 · 暂缓主动聊天';
-  const left=Math.ceil(Math.max(30-heard,120-(Date.now()-lastCall)/1000));
-  if(left>0)return '再听 '+left+' 秒后尝试主动聊天';
+  const left=Math.ceil(120-(Date.now()-lastAuto)/1000);
+  if(left>0)return '主动聊天间隔中 · 仍可直接发消息';
   return api.busy19?.()||'等待下一次播放进度更新'
  }
 
@@ -601,7 +601,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  }
  function leave(){
   if(friend){radioLive.delete(friend);if(owner===api.session&&owner.state.people.includes(friend)&&!api.sync())api.save()}
-  friend=owner=null;session16++;unread=failed16=false;typing=null;draft16='';lastTick=heard=saveAt=lastCall=0;asked=-1;outcome17='';
+  friend=owner=null;session16++;unread=failed16=false;typing=null;draft16='';lastTick=saveAt=0;lastAuto=-Infinity;asked=-1;outcome17='';
   if(tab==='room')tab=song?'player':'home';if(back==='room')back='home'
  }
  function check(){
@@ -615,7 +615,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  }
  function stream16(){
   const data=music(friend);
-  return data.log.slice(-60).map(m=>'<div class="say16 '+(m.mine?'me16':'')+'"><span>'+E(m.text)+'</span></div>').join('')+(!data.log.length?'<small class="empty16">从一句想说的话开始吧</small>':'')+
+  return data.log.slice(-60).map(m=>(m.late20&&m.song?'<small class="empty16">♫ 关于《'+E(m.song)+'》</small>':'')+'<div class="say16 '+(m.mine?'me16':'')+'"><span>'+E(m.text)+'</span></div>').join('')+(!data.log.length?'<small class="empty16">从一句想说的话开始吧</small>':'')+
    (typing?'<small class="empty16">'+E(nick(friend))+' 正在听…</small>':'')+
    (failed16?B('retry16',E(failed16)+' · 点此重试','error16'):'')
  }
@@ -664,18 +664,18 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
    if(retry){failed16=error;showChat16()}
    notify(error);return
   }
-  const f=friend,data=music(f),track=listening13(f),current=live.song,gen=session16,n=seq,token={};
+  const f=friend,data=music(f),track=listening13(f),current=live.song,gen=session16,n=seq,epoch=autoEpoch,token={};
   if(!automatic&&!retry){
    const text=draft16.trim();if(!text)return;
    data.log.push({mine:true,text,song:track?.歌曲});draft16='';if($('#say16'))$('#say16').value='';
    saveRoom16()
   }
   function saveRoom16(){if(data.log.length>300)data.log.splice(0,data.log.length-300);api.save()}
-  const ok=()=>owner===api.session&&f===friend&&gen===session16&&owner.state.people.includes(f)&&(!automatic||(auto16&&n===seq&&playing&&!audio.paused&&!document.hidden));
-  typing=token;failed16=false;lastCall=Date.now();showChat16();outcome17='';
+  const ok=()=>owner===api.session&&f===friend&&gen===session16&&owner.state.people.includes(f)&&(!automatic||(auto16&&epoch===autoEpoch));
+  typing=token;failed16=false;if(automatic)lastAuto=Date.now();showChat16();outcome17='';
   try{
    const out=await api.musicReply(f,track,automatic,ok);
-   if(!ok()){if(automatic&&typing===token&&n===seq&&auto16)outcome17='播放状态改变 · 本次未写入';return}
+   if(!ok())return;
    if(!out){if(!automatic)failed16='房间或对话已变化';else outcome17='未写入 · 检查 API 后台';return}
    let liked=false;
    if(out.like&&track&&current&&!has(data,current)){
@@ -684,8 +684,8 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
    if(out.text){
     const parts=out.text.split(/\n+/).map(s=>s.trim()).filter(Boolean);
     if(parts.length>3)parts.push(parts.splice(2).join('\n'));
-    for(const text of parts)data.log.push({mine:false,text,song:track?.歌曲})
-   }if(automatic)outcome17=out.text?'已主动发言 · 下一首继续':liked?'已收藏 · 这次没说话':'调用成功 · TA 选择安静听';
+    for(const [i,text] of parts.entries())data.log.push({mine:false,text,song:track?.歌曲,...(i===0&&track&&n!==seq?{late20:true}:{})})
+   }if(automatic&&n===seq)outcome17=out.text?'已主动发言 · 下一首继续':liked?'已收藏 · 这次没说话':'调用成功 · TA 选择安静听';
    if(out.text||liked){
     saveRoom16();
     if(out.text&&(!valid()||tab!=='room'||p.hidden)){unread=true;if(!f.mute)notify(nick(f)+' 在一起听里发来消息')}
@@ -696,7 +696,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
    if(ok()){
     const reason=/^(未发出 · |失败 · |超时 · |已取消|其他请求正在生成)/.test(e.message)?e.message:'请检查连接和模型';
     if(!automatic)failed16=reason;
-    else{outcome17=reason+' · 下一首继续';notify('一起听 · '+reason)}
+    else{if(n===seq)outcome17=reason+' · 下一首继续';notify('一起听 · '+reason)}
    }
   }
   finally{if(typing===token){typing=null;showChat16();roomSync(false)}}
@@ -706,9 +706,9 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   const now=Date.now(),pos=audio.currentTime,delta=pos-lastPos,wall=(now-lastTick)/1000;
   lastTick=now;lastPos=pos;
   if(!playing||audio.paused||audio.seeking||delta<=0||wall<=0||delta>wall+1||!live.song)return;
-  const elapsed=Math.min(delta,wall);heard+=elapsed;saveAt+=elapsed;music(friend).seconds+=elapsed;
+  const elapsed=Math.min(delta,wall);saveAt+=elapsed;music(friend).seconds+=elapsed;
   if(saveAt>=60){saveAt=0;if(!api.sync())api.save();else{check();return}}
-  if(auto16&&heard>=30&&asked!==seq&&now-lastCall>=120000&&!typing&&!api.busy&&!api.blocked17&&!draft16.trim()&&!document.hidden&&document.hasFocus()){
+  if(auto16&&asked!==seq&&now-lastAuto>=120000&&!typing&&!api.busy&&!api.blocked17&&!draft16.trim()&&!document.hidden&&document.hasFocus()){
    asked=seq;void talk16(true)
   }
  }
@@ -747,7 +747,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  }
  async function play(i){
   if(!queue.length)return;
-  heard=lastPos=0;lastTick=Date.now();const n=++seq;ctrl?.abort();ctrl=new AbortController();const signal=ctrl.signal;outcome17='';
+  lastPos=0;lastTick=Date.now();const n=++seq;ctrl?.abort();ctrl=new AbortController();const signal=ctrl.signal;outcome17='';
   audio.pause();audio.removeAttribute('src');audio.load();playing=false;busy=true;
   pos=(i+queue.length)%queue.length;song={...queue[pos]};live.song=null;lines=[];active=-1;hold=0;status='正在加载…';redraw();
   try{
@@ -892,8 +892,8 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   if(a==='now16'&&song){back='room';return view('player')}
   if(a==='send16'||a==='retry16')return talk16(false,a==='retry16');
   if(a==='auto16'){
-   if(auto16){db.autoChat18=auto16=false;save();outcome17='';redraw();return}
-   return popup(ui,'主动聊天','<p>记住此设置，今后和任一好友一起听时生效，单独听歌不调用。可在音乐首页关闭。前台播放满 30 秒后，每首最多判断一次，间隔至少 2 分钟。会调用当前 API，即使 TA 没说话也可能计费。</p><p>会附上歌曲、进度和附近几句歌词。TA 可以开口、收藏歌曲或安静听。</p>','开启',(_,q,close)=>{db.autoChat18=auto16=true;save();outcome17='';close();redraw()})
+   if(auto16){autoEpoch++;db.autoChat18=auto16=false;save();outcome17='';redraw();return}
+   return popup(ui,'主动聊天','<p>记住此设置，今后和任一好友一起听时生效，单独听歌不调用。可在音乐首页关闭。前台开始播放即可触发，每首最多一次，两次主动请求间隔至少 2 分钟。切歌不打断回复。会调用当前 API，即使 TA 没说话也可能计费。</p><p>会附上歌曲、进度和附近几句歌词。TA 可以开口、收藏歌曲或安静听。</p>','开启',(_,q,close)=>{db.autoChat18=auto16=true;save();outcome17='';close();redraw()})
   }
   if(a==='back'&&tab==='room')return view(roomBack==='friend'&&!guest?'home':roomBack);
   if(a==='back'&&tab==='friend')return view('mine');
