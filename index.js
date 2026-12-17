@@ -561,6 +561,83 @@ function import13(raw,src){
 }
 function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  const audio=new Audio(),live={audio},storeKey='sealMusic13',shelf=()=>context().extensionSettings[storeKey]??={src:0,lists:[{name:'我喜欢的音乐',tracks:[]}],recent:[]};
+ audio.preload='auto';audio.setAttribute?.('playsinline','');
+ let playback22=null,local22='',needTap22=false;
+ const route22=s=>s===4?'网易云 · i-meto':radioSources[s]||'音频直链';
+ const detail22=e=>/^HTTP [45][0-9]{2}$/.test(e?.message)?e.message:e?.name==='AbortError'?'请求超时':e instanceof SyntaxError?'返回格式异常':e?.name==='NotSupportedError'?'格式不支持或链接失效':'网络或跨域失败';
+ const routes22=t=>[0,2].includes(t.source)&&/^\d+$/.test(t.id)?[t.source,t.source===0?2:0,4]:[t.source];
+ function clear22(){
+  if(playback22)clearTimeout(playback22.timer);
+  playback22=null;needTap22=false;audio.onerror=null;audio.pause();audio.removeAttribute('src');audio.load();playing=false;
+  if(local22){URL.revokeObjectURL(local22);local22=''}
+ }
+ function failed22(p){
+  if(p!==playback22)return;
+  clearTimeout(p.timer);busy=playing=needTap22=false;live.song=null;
+  status=(p.errors.length>1?'多条音源不可用':p.errors[0]||'没有可用音频')+' · 点此处理';redraw()
+ }
+ function mediaFail22(p,attempt,msg){
+  if(p!==playback22||p.attempt!==attempt||needTap22)return;
+  ++p.attempt;clearTimeout(p.timer);
+  p.errors.push(route22(p.src)+' · '+msg);playing=false;
+  if(!p.started&&p.remaining.length)return try22(p);
+  failed22(p)
+ }
+ async function start22(p){
+  const attempt=p.attempt;
+  needTap22=false;status='正在缓冲…';sync();
+  clearTimeout(p.timer);
+  p.timer=setTimeout(()=>mediaFail22(p,attempt,'缓冲超时'),16000);
+  try{await audio.play();if(p===playback22&&attempt===p.attempt)clearTimeout(p.timer)}
+  catch(e){
+   if(p!==playback22||attempt!==p.attempt)return;
+   clearTimeout(p.timer);
+   if(e.name==='NotAllowedError'||e.name==='AbortError'){
+    needTap22=true;playing=busy=false;status='音频已就绪 · 轻点播放';sync();return
+   }
+   return mediaFail22(p,attempt,detail22(e))
+  }
+ }
+ async function try22(p){
+  if(p!==playback22)return;
+  const attempt=++p.attempt,s=p.src=p.remaining.shift(),signal=ctrl.signal;
+  busy=true;needTap22=false;audio.onerror=null;
+  if(audio.getAttribute('src')){audio.pause();audio.removeAttribute('src');audio.load()}
+  status='正在连接 '+route22(s)+'…';sync();
+  let url=local22||song.url,info;
+  if(!url){
+   try{
+    const endpoint=s===4?'https://api.i-meto.com/meting/api?server=netease&type=song&id='+encodeURIComponent(song.id):radioUrl(s,'url',song.id);
+    const data=await request(endpoint,signal);
+    if(p!==playback22||attempt!==p.attempt)return;
+    info=data?.data??data;if(Array.isArray(info))info=info[0];
+    url=web13(info?.url||info?.musicUrl||info?.playUrl);
+    if(!url)return mediaFail22(p,attempt,'无播放地址'+(/^\d{3}$/.test(data?.code)?' · '+data.code:''));
+    song.cover||=web13(info?.cover||info?.pic)
+   }catch(e){return mediaFail22(p,attempt,detail22(e))}
+  }
+  if(p!==playback22||signal.aborted)return;
+  live.song=song;busy=false;
+  audio.onerror=()=>{if(audio.error)mediaFail22(p,attempt,({1:'加载中断',2:'音频网络错误',3:'解码失败',4:'链接失效或格式不支持'})[audio.error.code]||'加载失败')};
+  audio.src=url;redraw();
+  const pending=start22(p);
+  if(!local22&&p===playback22&&attempt===p.attempt)void extras(song,p.seq,signal,info,s,attempt);
+  return pending
+ }
+ function options22(){
+  if(needTap22&&playback22)return start22(playback22);
+  if(busy||!song)return;
+  const n=seq;
+  popup(ui,'播放帮助','<p>'+E(playback22?.errors.join(' · ')||status)+'</p>'+option('again','重新获取音频')+option('search','换源搜索')+option('file','为这首歌选择本机音频')+'<small>本机音频仅临时播放，切歌后释放，不上传音频文件。</small>','',(k,q,close)=>{
+   close();if(n!==seq)return;
+   if(k==='again')return play(pos);
+   if(k==='search'){query=song.title+' '+song.artist;view('search');return action('mu:source')}
+   if(k!=='file')return;
+   const input=document.createElement('input');input.type='file';input.accept='audio/*,.mp3,.m4a,.wav,.aac,.flac';
+   input.onchange=()=>{const file=input.files?.[0];if(file&&n===seq)return play(pos,file)};
+   openPicker(input,root)
+  })
+ }
  const save=()=>context().saveSettingsDebounced(),db=shelf(),B=(k,h,cl='',label='')=>btn('mu:'+k,h,cl,label?'aria-label="'+E(label)+'"':''),fmt=t=>Number.isFinite(t)?pad(Math.floor(t/60))+':'+pad(Math.floor(t%60)):'00:00';
  let tab='home',back='home',index=0,rows=[],results=[],query='',queue=[],pos=0,song=null,seq=0,findSeq=0,ctrl,friend,owner,lines=[],active=-1,hold=0,mode=0,note='',status='',expanded=false,busy=false,offset=0,playing=false;
  const valid=()=>getPage()==='音乐',redraw=()=>{if(valid()){render();sync(true)}},view=(v)=>{tab=v;offset=0;redraw()},key=t=>JSON.stringify([t.title,t.artist,t.url||'']),same=(a,b)=>a&&b&&key(a)===key(b),has=(l,t)=>l.tracks.some(x=>same(x,t)),nick=f=>f.note||f.name;
@@ -763,46 +840,60 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   const n=++findSeq,src=db.src;results=[];note='正在搜索…';view('search');
   try{const data=await request(radioUrl(src,'search',query));if(n!==findSeq)return;
    results=radioRows(data,src);note=results.length?'':'没有搜到，换个关键词或音源试试'
-  }catch{if(n===findSeq)note='音源暂时无法访问，请换源重试'}
+   }catch(e){
+   if(n!==findSeq)return;
+   note=detail22(e)+' · 点上方音源切换';
+   if(src===0||src===2){
+    const other=src===0?2:0;
+    try{
+     const data=await request(radioUrl(other,'search',query));if(n!==findSeq)return;
+     results=radioRows(data,other);
+     if(results.length)note='当前线路不可用 · 以下来自 '+radioSources[other]
+    }catch{}
+   }
+  }
   if(tab==='search'&&n===findSeq)redraw()
  }
- async function extras(t,n,signal,info){
-  const {source:s,id}=t;
+ async function extras(t,n,signal,info,s=t.source,attempt){
+  const id=t.id;
   if(!t.cover&&s===0&&t.picId)request(radioUrl(s,'pic',t.picId),signal).then(x=>{if(n===seq&&web13(x.url)){t.cover=web13(x.url);if(valid())root.querySelectorAll('.nowArt').forEach(el=>el.innerHTML=art(t))}}).catch(()=>{});
   try{
    let a=info?.lyric||info?.lyrics||info?.lrc||t.lrc;
-   if(!a&&s>=0&&s!==3)a=await request(radioUrl(s,'lyric',t.lyricId||id),signal);
+   if(!a&&s>=0&&s!==3&&s!==4)a=await request(radioUrl(s,'lyric',t.lyricId||id),signal);
    a=a?.data??a;a=a?.lyric??a?.lrc??a?.original??a;a=a?.lyric??a;
    if(web13(a))a=await request(web13(a),signal,true);
-   if(n!==seq||lines.length)return;lines=typeof a==='string'?lrc13(a):[]
+   if(n!==seq||attempt!==playback22?.attempt||lines.length)return;lines=typeof a==='string'?lrc13(a):[]
   }catch{}
   if(n===seq&&valid()&&$('.verses')){$('.verses').innerHTML=lyrics();sync(true)}
  }
- async function play(i){
+ async function play(i,file){
   if(!queue.length)return;
   lastPos=0;lastTick=Date.now();const n=++seq;ctrl?.abort();ctrl=new AbortController();const signal=ctrl.signal;outcome17='';
-  audio.pause();audio.removeAttribute('src');audio.load();playing=false;busy=true;
+  clear22();busy=true;
   pos=(i+queue.length)%queue.length;song={...queue[pos]};live.song=null;lines=[];active=-1;hold=0;status='正在加载…';redraw();
+  const p=playback22={seq:n,errors:[],attempt:0,started:false,remaining:[]};
   try{
+   if(file){local22=URL.createObjectURL(file);p.remaining=[-1];return try22(p)}
    if(song.source===-1&&!song.url){
     const src=db.src,list=radioRows(await request(radioUrl(src,'search',[song.title,song.artist].join(' ').trim()),signal),src);
     if(n!==seq)return;const match=list.find(x=>x.title.toLowerCase()===song.title.toLowerCase()&&(!song.artist||x.artist.toLowerCase().includes(song.artist.toLowerCase())));
-    if(!match)throw Error();song=match
+    if(!match){p.errors.push("未匹配到同名歌曲");return failed22(p)}song=match
    }
-   const s=song.source;let url=song.url,info;
-   if(!url){
-    const data=await request(radioUrl(s,'url',song.id),signal);if(n!==seq)return;
-    info=data?.data??data;if(Array.isArray(info))info=info[0];
-    url=web13(info?.url||info?.musicUrl||info?.playUrl);song.cover||=web13(info?.cover||info?.pic)
-   }
-   if(!url)throw Error();live.song=song;audio.src=url;busy=false;status='';redraw();
-   void extras(song,n,signal,info);await audio.play()
-  }catch(e){if(n===seq){busy=false;status=e.name==='NotAllowedError'?'点播放继续':'暂时无法播放，点此换源搜索';redraw()}}
+   p.remaining=routes22(song);return try22(p)
+  }catch(e){if(n===seq){p.errors.push(detail22(e));failed22(p)}}
+
+
+
+
+
+
+
+
  }
  function step(dir,ended=false){if(!queue.length)return;return play(ended&&mode===1?pos:mode===2&&queue.length>1?pos+1+Math.floor(Math.random()*(queue.length-1)):pos+dir)}
  audio.onended=()=>step(1,true);
- audio.onplaying=()=>{lastTick=Date.now();lastPos=audio.currentTime;playing=true;status='';if(song){db.recent=[persistTrack(song),...db.recent.filter(x=>!same(x,song))].slice(0,50);save()}sync()};
- audio.onpause=()=>{playing=false;if(friend&&saveAt>0&&!api.sync()&&owner===api.session){saveAt=0;api.save()}sync()};audio.onerror=()=>{if(audio.error&&audio.getAttribute('src')){busy=playing=false;status='暂时无法播放，点此换源搜索';sync()}};
+ audio.onplaying=()=>{if(!playback22||!live.song||audio.paused)return;playback22.started=true;clearTimeout(playback22.timer);needTap22=false;lastTick=Date.now();lastPos=audio.currentTime;playing=true;status='';if(song){db.recent=[persistTrack(song),...db.recent.filter(x=>!same(x,song))].slice(0,50);save()}sync()};
+ audio.onpause=()=>{if(!audio.paused)return;if(playback22)clearTimeout(playback22.timer);playing=false;if(friend&&saveAt>0&&!api.sync()&&owner===api.session){saveAt=0;api.save()}sync()};
  audio.ontimeupdate=()=>{count16();sync()};audio.ondurationchange=()=>sync();
  function sync(force=false){
   roomSync(force);if(!valid()||!song)return;
@@ -936,7 +1027,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   if(a==='back'&&tab==='player'&&back==='room'&&!friend)return view('home');
 
   if(a==='back'){if(tab==='home')return go('home');return view(tab==='player'?back:tab==='queue'&&song?'player':'home')}
-  if(a==='source')return popup(ui,'音源',radioSources.map((x,i)=>option('s'+i,(db.src===i?'✓　':'')+x)).join('')+'<small>搜索词和歌曲 ID 会发给所选平台。可播放范围取决于音源。</small>','',(k,q,close)=>{db.src=+k.slice(1);save();close();++findSeq;results=[];note='';if(tab==='search'&&query)search();else redraw()})
+  if(a==='source')return popup(ui,'音源',radioSources.map((x,i)=>option('s'+i,(db.src===i?'✓　':'')+x)).join('')+'<small>网易云线路失败时，会用相同搜索词或歌曲 ID 尝试备用接口（GD、VKeys、i-meto）。可播放范围取决于音源。</small>','',(k,q,close)=>{db.src=+k.slice(1);save();close();++findSeq;results=[];note='';if(tab==='search'&&query)search();else redraw()})
   if(a==='pair'){
    const friends=api.session.state.people;
    return popup(ui,'一起听',option('solo',(friend?'':'✓　')+'自己听')+friends.map((f,i)=>option('p'+i,(f===friend?'✓　':'')+nick(f)+(f.world?' · '+f.world:''))).join('')+'<p>'+(friends.length?'播放时仅这位好友的请求带上歌名、歌手、进度和附近歌词。音乐聊天单独保存，主动聊天可在音乐首页开关。':'打开单人对话并添加 QQ 好友后，就能邀请对方。')+'</p>','',(k,q,close)=>{
@@ -946,7 +1037,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   }
   if(a==='search'){view('search');$('#query13')?.focus();return}
   if(a==='find'){query=$('#query13').value.trim();if(query)return search();return notify('输入歌名或歌手')}
-  if(a==='retry'){if(!busy){query=song.title+' '+song.artist;view('search');return action('mu:source')}return}
+  if(a==='retry')return options22()
   if(a==='new'||a==='edit')return edit(a==='edit');
   if(a==='import')return importer();
   if(a==='export'){
@@ -970,9 +1061,9 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
    openPicker(picker,root);return
   }
   if(a==='toggle'){
-   if(busy){++seq;ctrl?.abort();busy=false;status='';return redraw()}
-   if(!audio.getAttribute('src')||audio.error)return play(pos);
-   if(audio.paused)audio.play().catch(()=>notify('无法播放，请换源'));else audio.pause();return
+   if(busy){++seq;ctrl?.abort();clear22();live.song=null;busy=false;status='';return redraw()}
+   if(!playback22||!live.song||!audio.getAttribute('src')||audio.error)return play(pos);
+   if(audio.paused)return start22(playback22);audio.pause();return
   }
   if(a.startsWith('line')&&lines[num]){audio.currentTime=Math.max(0,lines[num].t);hold=0;sync(true)}
  }
@@ -1062,7 +1153,7 @@ const radioCSS=`
 @keyframes spin13{to{transform:rotate(360deg)}}
 .big13 .vinyl13{display:none}.verses{flex:1;min-height:0;position:relative;overflow:auto;overscroll-behavior:contain;mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);text-align:center;container-type:size}
 .verses:before,.verses:after{content:'';display:block;height:calc(50% - 16px)}.verses button{width:100%;font-size:14px;line-height:1.55;opacity:.52;padding:4px 0;transition:opacity .25s}.verses .lit{opacity:1;font-weight:bold;font-size:16px}.big13 .verses button{padding:10px 0;font-size:16px}.big13 .verses .lit{font-size:19px}
-.full13 .status13{font-size:12px;color:#ffccb9;min-height:22px}.time13{font:11px/1.3 Arial;color:#fffc;min-height:31px}.time13 input{flex:1;accent-color:white;cursor:pointer}
+.full13 .status13{font-size:12px;color:#ffccb9;min-height:26px;white-space:normal;line-height:1.25}.time13{font:11px/1.3 Arial;color:#fffc;min-height:31px}.time13 input{flex:1;accent-color:white;cursor:pointer}
 .ctrl13{padding:2px 0;flex:none}.ctrl13 button{min-width:32px;font-size:12px}.ctrl13 svg{width:28px;height:28px}.ctrl13 .play13{width:51px;height:51px;border-radius:50%;color:#291521;background:white}
 .mu13 [hidden]{display:none!important}
 .verses .src13{opacity:.85;color:#fff}.mu13 .hero13 .heroDisc13{font-style:normal}.mu13 .art13>i{font-style:normal}.mu13 .mline13 button[aria-label]{font-size:20px}.mu13 .mline13 .pair13{font-size:12px}.mini13 .mrow13{width:auto}.mu13 .mline13>.mrow13{width:auto}.mu13 .short13 button{min-width:0}.short13 small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
