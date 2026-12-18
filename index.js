@@ -72,14 +72,49 @@ function token33(url){
  const key='sealphone:relay:'+endpoint33(url);
  return sessionStorage.getItem(key)||localStorage.getItem(key)||''
 }
-async function relay33(url,p,signal){
+async function encode34(endpoint,token,v,model,signal){
+ if(v.encoding)return v.encoding;
+ const file=v.file;
+ if(!file||file.size>12*1024*1024)throw Error('请选择 12 MB 以内的参考图或 Vibe 文件');
+ if(/\.naiv4vibe$/i.test(file.name)){
+  const doc=JSON.parse(await file.text()),all=doc.encodings||{};
+  const id=model.includes('4-5')?(model.endsWith('curated')?'v4-5curated':'v4-5full'):'v4full';
+  const group=all[id]||all[model]||all[id.replace('-','.')]||Object.entries(all).find(([k])=>k.toLowerCase().replace(/[^a-z0-9]/g,'')===id.replace('-',''))?.[1];
+  const options=Object.values(group||{}).filter(o=>typeof o?.encoding==='string');
+  const picked=options.sort((a,b)=>Math.abs((a.params?.information_extracted??1)-v.info)-Math.abs((b.params?.information_extracted??1)-v.info))[0];
+  if(!picked||!picked.encoding)throw Error('此 Vibe 文件没有当前模型的编码，请更换模型或上传原图');
+  v.info=picked.params?.information_extracted??v.info;
+  return v.encoding=picked.encoding
+ }
+ if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('请选择 PNG、JPG、WebP 或 .naiv4vibe');
+ const image=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('读取参考图失败'));reader.readAsDataURL(file)
+ });
+ const r=await fetch(endpoint.replace(/generate-image$/,'encode-vibe'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal,body:JSON.stringify({image,model,information_extracted:v.info})});
+ if(!r.ok)throw Error('Vibe 编码失败 '+r.status+' · 请确认中转支持 /ai/encode-vibe');
+ if(r.headers.get('content-type')?.includes('json')){
+  const data=await r.json();if(!data.encoding||typeof data.encoding!=='string')throw Error('Vibe 编码格式异常');
+  return v.encoding=data.encoding
+ }
+ const bytes=new Uint8Array(await r.arrayBuffer());
+ if(!bytes.length||bytes.length>4000000)throw Error('Vibe 编码大小异常');
+ let text='';for(let i=0;i<bytes.length;i+=16384)text+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return v.encoding=btoa(text)
+}
+async function relay33(url,p,signal,vibe){
  const endpoint=endpoint33(url),token=token33(endpoint);
  if(!token)throw Error('请在本设备相册设置中填写中转密钥');
  const {model,prompt,negative_prompt,width,height,steps,scale,seed,sampler,scheduler}=p;
  const parameters={params_version:3,prefer_brownian:true,negative_prompt,width,height,steps,scale,seed,sampler,noise_schedule:scheduler,n_samples:1,ucPreset:0,qualityToggle:false,add_original_image:false,deliberate_euler_ancestral_bug:false,dynamic_thresholding:false,legacy:false,legacy_v3_extend:false,sm:false,sm_dyn:false,uncond_scale:1,use_coords:false,characterPrompts:[],reference_image_multiple:[],reference_information_extracted_multiple:[],reference_strength_multiple:[]};
- if(model.startsWith('nai-diffusion-4')){
+ if(model==='nai-diffusion-5-full')parameters.params_version=4;
+ if(model.startsWith('nai-diffusion-4')||model==='nai-diffusion-5-full'){
   parameters.v4_prompt={caption:{base_caption:prompt,char_captions:[]},use_coords:false,use_order:true};
   parameters.v4_negative_prompt={caption:{base_caption:negative_prompt,char_captions:[]}}
+ }
+ if(vibe){
+  if(!model.startsWith('nai-diffusion-4')||model!==vibe.model||endpoint!==vibe.endpoint)throw Error('请为当前模型和中转重新选择 Vibe');
+  parameters.reference_image_multiple=[await encode34(endpoint,token,vibe,model,signal)];
+  parameters.reference_strength_multiple=[vibe.strength];parameters.reference_information_extracted_multiple=[vibe.info];parameters.normalize_reference_strength_multiple=true
  }
  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal,body:JSON.stringify({action:'generate',input:prompt,model,parameters})}).catch(()=>{throw Error('中转连接失败，请检查网址、网络或跨域设置')});
  if(!r.ok)throw Error('NAI 中转 '+r.status+' · '+({401:'请检查中转密钥',403:'访问被拒绝',402:'请检查余额',404:'请检查接口地址',429:'请求过于频繁',502:'中转上游异常'}[r.status]||'请检查中转服务和模型参数'));
@@ -109,11 +144,36 @@ async function relay33(url,p,signal){
 
 function studio32(ui){
  const {api,context,esc:E,notify,$,render}=ui;
- const models=['nai-diffusion-4-5-full','nai-diffusion-4-5-curated','nai-diffusion-4-full','nai-diffusion-3'];
+ const models=['nai-diffusion-4-5-full','nai-diffusion-4-5-curated','nai-diffusion-4-full','nai-diffusion-3','nai-diffusion-5-full'];
  const sizes=['832×1216','1024×1024','1216×832','512×768'];
- const pending=new WeakSet();
+ const pending=new WeakSet(),vibes=new WeakMap();
  let jobs=0,chain=Promise.resolve();
- const cfg=s=>({model:models[0],size:sizes[0],steps:24,scale:5,negative:'lowres, blurry, bad anatomy, text, watermark',artist:'',styles:[],...s.nai32,mode:mode32(s)});
+ const library=s=>{
+  const c=context(),db=c.extensionSettings.sealArtists34??={list:[],seen:[]};
+  const old=s.nai32?.styles;
+  if(Array.isArray(old)&&old.length){
+   let changed=false;
+   for(const item of old){
+    if(!item?.name||!item.tags||typeof item.name!=='string'||typeof item.tags!=='string')continue;
+    const name=item.name.trim(),tags=item.tags.trim();
+    const key=JSON.stringify([name,tags]).split('').reduce((h,x)=>(Math.imul(h,31)+x.charCodeAt(0))|0,0);
+    if(!name||!tags||db.seen.includes(key))continue;
+    db.seen.push(key);changed=true;
+    let label=name,n=1;
+    while(db.list.some(o=>o.name===label))label=name+' ('+(++n)+')';
+    db.list.push({name:label,tags,negative:''})
+   }
+   if(changed)c.saveSettingsDebounced?.()
+  }
+  return db
+ };
+ const cfg=s=>{
+  const db=library(s),v={model:models[0],size:sizes[0],steps:24,scale:5,negative:'lowres, blurry, bad anatomy, text, watermark',artist:'',...s.nai32,mode:mode32(s),styles:db.list,vibe:vibes.get(s)};
+  const pick=v.preset!==undefined?db.list.find(x=>x.name===v.preset):v.artist?db.list.find(x=>x.tags===v.artist):db.list.find(x=>x.name===db.last);
+  if(pick){v.artist=pick.tags;v.styleNeg=pick.negative;v.preset=pick.name}
+  else if(v.preset){v.artist='';v.styleNeg='';v.preset=''}
+  return v
+ };
  const opt=(v,t,cur)=>'<option value="'+E(v)+'" '+(v===cur?'selected':'')+'>'+E(t)+'</option>';
  const select=(k,title,values,v)=>'<label>'+title+'<select id="'+k+'">'+values.map(x=>Array.isArray(x)?opt(...x,v):opt(x,x,v)).join('')+'</select></label>';
  const field=(k,t,v,n=1)=>'<label>'+t+'<textarea maxlength="2000" id="'+k+'" rows="'+n+'">'+E(v||'')+'</textarea></label>';
@@ -139,12 +199,16 @@ function studio32(ui){
    select('route32','连接方式',[['official','NovelAI 官方 · 酒馆'],['relay','NovelAI 中转 · 浏览器直连']],v.relay?'relay':'official')+
    '<div id="relayBox33"><label>中转网址<input id="host32" type="url" autocomplete="off" placeholder="https://你的中转站" value="'+E(v.relay||'')+'"></label><small>自动补齐 /ai/generate-image。仅使用可信的 HTTPS 中转站。</small>'+
    '<label>中转密钥 <span id="saved33"></span><input type="password" autocomplete="new-password" id="relayKey32" placeholder="填写中转 Key，已配置可留空"></label>'+
-   '<label><input type="checkbox" id="remember33" style="width:auto"> 在本浏览器记住中转密钥</label><small>默认仅本标签页有效。勾选后以明文保存在当前站点，其他酒馆脚本也能读取。手机需单独填写，请使用可信网络。不会调用官方密钥。</small>'+button('forget33','清除本机中转密钥')+'</div><div id="officialBox33">'+
+   '<label class="remember34">在本浏览器记住中转密钥<input type="checkbox" id="remember33"></label><small>默认仅本标签页有效。勾选后以明文保存在当前站点，其他酒馆脚本也能读取。手机需单独填写，请使用可信网络。不会调用官方密钥。</small>'+button('forget33','清除本机中转密钥')+'</div><div id="officialBox33">'+
    '<label>酒馆 NovelAI 密钥 · '+(exists()?'已配置':'未配置')+'<input type="password" autocomplete="new-password" id="token32" placeholder="留空沿用酒馆密钥"></label><small>填写并保存会更新酒馆共用的 NovelAI 密钥。请只在本机或 HTTPS 页面输入。</small></div>'+
    select('model32','模型',models,v.model)+select('size32','画幅',sizes,v.size)+
+   '<small id="vibeHint34">Vibe 支持中转的 V4 / V4.5。V5 暂不支持 Vibe。</small><div id="vibeBox34"><label>Vibe · 风格参考<input type="file" id="file34" accept="image/png,image/jpeg,image/webp,.naiv4vibe"></label><small id="ref34">'+E(v.vibe?.file.name||'未选择参考图')+'</small><div class="pair32"><label>参考强度<input type="number" id="strength34" min="0" max="1" step="0.05" value="'+(v.vibe?.strength??0.6)+'"></label><label>信息提取量<input type="number" id="info34" min="0" max="1" step="0.05" value="'+(v.vibe?.info??1)+'"></label></div>'+button('clear34','移除参考')+'<small>仅当前对话本次打开期间生效。生图会把所选图片发到中转编码，可能另收费。导入 .naiv4vibe 则使用最接近的现有编码。</small></div>'+
    '<div class="pair32"><label>步数 1–28<input type="number" id="steps32" min="1" max="28" value="'+E(v.steps)+'"></label><label>引导 1–10<input type="number" step=".5" id="scale32" min="1" max="10" value="'+E(v.scale)+'"></label></div>'+
    field('neg32','默认负面提示词',v.negative,2)+styles(v,v.artist)+
    '<small>选中的画师串用于之后的新图。原图保存在本机酒馆，手机存档仅含路径和参数。</small>'),'保存',async(k,q,close)=>{
+    if(k==='clear34'){
+     q('#file34').value='';q('#file34').dataset.clear='yes';q('#ref34').textContent='未选择参考图';return
+    }
     if(k==='forget33'){
      try{
       const name='sealphone:relay:'+endpoint33(q('#host32').value.trim());
@@ -163,6 +227,17 @@ function studio32(ui){
      if(mode!=='off'&&!credential)return q('.err32').textContent='请填写中转密钥'
     }
     const err=t=>q('.err32').textContent=t;
+    const model=val('model'),fileInput=q('#file34');let vibe;
+    if(useRelay&&model.startsWith('nai-diffusion-4')){
+     const old=v.vibe?.endpoint===relay&&v.vibe.model===model&&!fileInput.dataset.clear?v.vibe:null;
+     const file=fileInput.files[0]||old?.file;
+     if(file){
+      const info=q('#info34').valueAsNumber,strength=q('#strength34').valueAsNumber;
+      if(!(info>=0&&info<=1&&strength>=0&&strength<=1))return err('强度和信息提取量应在 0 到 1 之间');
+      if(file.size>12*1024*1024)return err('参考文件请小于 12 MB');
+      vibe={file,model,endpoint:relay,info,strength,encoding:file===old?.file&&info===old.info?old.encoding:null}
+     }
+    }
     if(!Number.isInteger(steps)||steps<1||steps>28||scale<1||scale>10)return err('请检查步数和引导值');
     if(key&&!window.isSecureContext&&!['localhost','127.0.0.1'].includes(location.hostname))return err('请在电脑本机或 HTTPS 页面保存密钥');
     if(!useRelay&&mode!=='off'&&!key&&!exists())return err('请先配置 NovelAI 密钥');
@@ -178,10 +253,12 @@ function studio32(ui){
       try{(remember?localStorage:sessionStorage).setItem(name,credential);(remember?sessionStorage:localStorage).removeItem(name)}
       catch{return notify('浏览器无法保存中转密钥')}
      }
-     s.nai32={mode,relay,steps,scale,model:val('model'),size:val('size'),negative:val('neg'),artist:val('artist'),styles:v.styles};
+     if(vibe)vibes.set(s,vibe);else vibes.delete(s);
+     s.nai32={mode,relay,steps,scale,model:val('model'),size:val('size'),negative:val('neg'),artist:val('artist'),styleNeg:val('styleNeg'),preset:v.styles.find(x=>x.name===val('style')&&x.tags===val('artist')&&(x.negative||'')===val('styleNeg'))?.name||''};
+     const db=library(s);db.last=s.nai32.preset;context().saveSettingsDebounced?.();
      close();api.save();repaint();notify('文生图设置已保存')
     };
-    if(mode==='auto'&&(v.mode!=='auto'||relay!==(v.relay||'')))return confirm7(ui,'开启自动配图？','角色发照片或说说配图时将自动请求聊天模型和所选绘图服务，每张都可能产生费用。','开启自动配图',()=>commit().catch(()=>notify('保存失败')));
+    if(mode==='auto'&&(v.mode!=='auto'||relay!==(v.relay||'')||(vibe&&!vibe.encoding)))return confirm7(ui,'开启自动配图？','角色发照片或说说配图时将自动请求聊天模型和所选绘图服务，每张都可能产生费用。','开启自动配图',()=>commit().catch(()=>notify('保存失败')));
     await commit()
    });
   const get=id=>box.querySelector('#'+id);
@@ -196,25 +273,54 @@ function studio32(ui){
     get('remember33').checked=!!localStorage.getItem('sealphone:relay:'+url)
    }catch{}
   }
-  get('route32').onchange=get('host32').oninput=refresh33;
-  refresh33()
+  function updateVibe(){
+   const show=get('route32').value==='relay'&&get('model32').value.startsWith('nai-diffusion-4');
+   get('vibeBox34').style.display=show?'':'none';get('vibeHint34').style.display=show?'none':''
+  }
+  function resetVibe(){get('file34').value='';get('file34').dataset.clear='yes';get('ref34').textContent='未选择参考图';updateVibe()}
+  get('file34').onchange=()=>{get('ref34').textContent=get('file34').files[0]?.name||'未选择参考图';get('file34').dataset.clear='yes'};
+  get('model32').onchange=resetVibe;
+  get('route32').onchange=get('host32').oninput=()=>{refresh33();resetVibe()};
+  refresh33();updateVibe()
  }
  function styles(v,artist){
-  return select('style32','画师串', [['','无 / 自定义'],...v.styles.map(x=>[x.tags,x.name])],artist)+field('artist32','画师标签',artist,2)+
-   '<div class="pair32"><input id="name32" maxlength="32" placeholder="预设名">'+button('store','保存画师串')+'</div>'
+  const current=v.styles.find(o=>o.tags===artist&&o.name===v.preset)||(v.preset!==''&&v.styles.find(o=>o.tags===artist));
+  return select('style32','画师串 · 全部角色共用', [['','无 / 自定义'],...v.styles.map(x=>[x.name,x.name])],current?.name||'')+
+   field('artist32','画师标签',artist,2)+field('styleNeg32','画师负面 · 留空沿用默认',current?.negative??v.styleNeg,2)+
+   '<input id="name32" maxlength="64" value="'+E(current?.name||'')+'" placeholder="预设名 · 同名保存会更新"><div class="pair32">'+button('store','保存画师串')+button('remove34','删除画师串')+'</div>'
+ }
+ function apply34(q,o){
+  q('#name32').value=o?.name||'';q('#artist32').value=o?.tags||'';q('#styleNeg32').value=o?.negative||'';
+  const neg=q('#negative32');if(neg)neg.value=o?.negative||cfg(api.session.state).negative;
+  const del=q('[data-do="remove34"]');if(del)del.textContent='删除画师串'
  }
  function handleStyle(k,q,v,s){
-  if(k!=='store')return false;
-  const name=q('#name32').value.trim(),tags=q('#artist32').value.trim();
-  if(!name||!tags){q('.err32').textContent='请填写预设名和画师标签';return true}
-  v.styles=[{name,tags},...v.styles.filter(x=>x.name!==name&&x.tags!==tags)].slice(0,50);
-  s.nai32={...cfg(s),styles:v.styles};api.save();
-  q('#style32').innerHTML=opt('','无 / 自定义',tags)+v.styles.map(x=>opt(x.tags,x.name,tags)).join('');
-  q('.err32').textContent='已保存画师串';return true
+  if(!['store','remove34'].includes(k))return false;
+  const db=library(s),menu=q('#style32'),info=q('.err32'),name=q('#name32').value.trim(),tags=q('#artist32').value.trim(),negative=q('#styleNeg32').value.trim();
+  let picked='';
+  if(k==='remove34'){
+   if(!menu.value){info.textContent='请先选择要删除的画师串';return true}
+   const del=q('[data-do="remove34"]');
+   if(del.textContent!=='确认删除'){del.textContent='确认删除';info.textContent='将从全部角色的预设库删除，再点一次确认';return true}
+   db.list=db.list.filter(x=>x.name!==menu.value);if(db.last===menu.value)db.last='';
+   apply34(q,null);info.textContent='已删除画师串'
+  }else{
+   if(!name||!tags){info.textContent='请填写预设名和画师标签';return true}
+   db.list=[{name,tags,negative},...db.list.filter(x=>x.name!==name)];picked=name;
+   apply34(q,db.list[0]);info.textContent='已保存到全局画师串'
+  }
+  context().saveSettingsDebounced?.();v.styles=db.list;
+  menu.innerHTML=opt('','无 / 自定义',picked)+db.list.map(x=>opt(x.name,x.name,picked)).join('');return true
  }
- ui.root.addEventListener('change',e=>{if(e.target.id==='style32'&&$('#artist32'))$('#artist32').value=e.target.value});
+ ui.root.addEventListener('change',e=>{
+  if(e.target.id==='style32'&&$('#artist32'))apply34($,library(api.session.state).list.find(o=>o.name===e.target.value))
+ });
+ ui.root.addEventListener('input',e=>{
+  if(e.target.id==='styleNeg32'&&$('#negative32'))$('#negative32').value=e.target.value.trim()||cfg(api.session.state).negative
+ });
  function album(head,btn){
   const s=api.session.state,list=(s.album32||[]).filter(x=>photo32(x.src));
+  library(s);
   const count=api.session.show32||30;
   return head('home','相册',btn('nai32','设置','link'))+'<div class="scroll album32"><div class="hero32"><small>NOVELAI　/　'+list.length+' 张</small><h1>我的照片</h1>'+btn('new32','＋  创作照片','act32')+'</div><small>'+(jobs?'正在处理 '+jobs+' 张…':mode32(s)==='off'?'配图已关闭 · 右上角设置开启':'当前线路 · 点开照片可编辑提示词或保存原图')+'</small><div class="tiles32">'+list.slice(0,count).map(x=>btn('art32:'+x.src,'<img loading="lazy" src="'+x.src+'" alt="查看照片">')).join('')+'</div>'+(!list.length?'<p class="center muted">生成的照片会自动放在这里</p>':list.length>count?btn('next32','显示更多','row link'):'')+'</div>'
  }
@@ -226,8 +332,8 @@ function studio32(ui){
   const can=v.mode!=='off';
   const box=popup(ui,pic?'照片':'创作照片',wrap((pic?image(pic):'')+(menu?button('menu','消息操作'):'')+
    field('desc32','画面描述',desc,2)+(can?button('write','AI 写提示词'):'')+
-   field('prompt32','正面提示词',pic?.prompt,4)+styles(v,pic?.artist??v.artist)+field('negative32','负面提示词',pic?.negative??v.negative,2)+
-   (can?'<small>使用当前设置 '+E(v.model)+' · '+E(v.size)+'。画师标签会加在正面提示词前。每次生成可能消耗 Anlas，旧图保留在相册。</small>'+button('draw',pic?'重新生成':'生成照片','blue32'):button('setup','设置 NovelAI'))),'完成',async(k,q,close)=>{
+   field('prompt32','正面提示词',pic?.prompt,4)+styles(v,pic?.artist??v.artist)+field('negative32','负面提示词',pic?.negative??(v.styleNeg||v.negative),2)+
+   (can?'<small>使用当前设置 '+E(v.model)+' · '+E(v.size)+(v.vibe?' · Vibe 已启用':'')+'。画师标签会加在正面提示词前。每次生成可能消耗 Anlas，旧图保留在相册。</small>'+button('draw',pic?'重新生成':'生成照片','blue32'):button('setup','设置 NovelAI'))),'完成',async(k,q,close)=>{
     if(k==='ok')return close();
     if(k==='menu'){close();return menu()}
     if(k==='setup'){close();return setup()}
@@ -289,12 +395,12 @@ function studio32(ui){
     const {model,size,steps,scale,negative,artist}=v;
     if(!models.includes(model)||!sizes.includes(size)||!(steps>=1&&steps<=28&&scale>=1&&scale<=10))throw Error('请检查文生图设置');
     const [width,height]=size.split('×').map(Number),seed=Math.floor(Math.random()*4294967295);
-    const params={model,prompt:[artist,prompt].filter(Boolean).join(', '),negative_prompt:negative,width,height,steps,scale,seed,sampler:'k_euler_ancestral',scheduler:'karras',upscale_ratio:1};
+    const params={model,prompt:[artist,prompt].filter(Boolean).join(', '),negative_prompt:automatic?(v.styleNeg||negative):negative,width,height,steps,scale,seed,sampler:'k_euler_ancestral',scheduler:'karras',upscale_ratio:1};
     const src=await timed(a,v.relay?'相册 · NAI 中转':'相册 · NovelAI',async signal=>{
      const {saveBase64AsFile}=await import('/scripts/utils.js');
      if(!valid()||signal.aborted)throw Error('当前任务已取消');
      let data;
-     if(v.relay)data=await relay33(v.relay,params,signal);
+     if(v.relay)data=await relay33(v.relay,params,signal,v.vibe);
      else{
      const r=await fetch('/api/novelai/generate-image',{method:'POST',headers:context().getRequestHeaders(),signal,body:JSON.stringify(params)});
      if(!r.ok)throw Error('NovelAI '+r.status+' · 检查密钥、额度或酒馆日志');
@@ -2947,7 +3053,7 @@ main{animation:enter .2s ease-out}
 .hero{height:auto;aspect-ratio:900/486;width:100%}.hero .cover{position:absolute;inset:0;overflow:hidden}.hero .cover img{display:block;width:100%;height:100%;object-fit:cover}.cropper #crop{height:auto;max-width:100%;object-fit:contain}.cropper .cut-cover{aspect-ratio:900/486;border-radius:9px}.cropper .cut-wallpaper{aspect-ratio:640/1120}.summary .online{color:#31976b;margin-top:4px}.summary p{margin:0;padding:11px 0;color:var(--sub);border-bottom:1px solid var(--line)}
 #phone .done{color:white;background:#0996ff;padding:6px 15px;font-size:14px;border-radius:18px;min-height:31px}.infoPage header:has(.done)>button:first-child{width:58px;text-align:left}.editSheet{padding:12px 16px 24px}.identity{display:flex;align-items:center;gap:14px;padding:6px 6px 2px}.identity .face{width:57px;height:57px;font-size:22px}.identity strong{font-size:19px}.identity small{margin-top:4px}.editSheet h4{margin:16px 6px 6px;font-weight:500}.editSheet>.card{border-radius:15px;padding:0 15px}.editLine{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:49px}.editLine span,.editLine b{font-size:14px;font-weight:500;flex:none}.editLine input:not([type=checkbox]){text-align:right;flex:1;font-size:15px}.editLine+.editLine,.editSheet details,.editSheet textarea+.editLine{border-top:1px solid var(--line)}.editSheet textarea{display:block;padding:12px 0;font-size:15px;line-height:1.5}.editSheet>small{display:block;margin:7px 6px;line-height:1.55}.editSheet details{padding:14px 0;font-size:14px}.editSheet summary{cursor:pointer}.editSheet details p{overflow-wrap:anywhere}.resetBox{text-align:center;margin-top:18px;font-size:14px}
 .zoneMode #status{background:#ebf5ff}.zoneMode.dark #status{background:#15212e}.zone{padding:0 0 14px;background:var(--bg)}.zoneHead{padding:0 16px 15px;background:linear-gradient(#ebf5ff,#f5faff 64%,var(--paper))}.dark .zoneHead{background:linear-gradient(#15212e,var(--paper))}.zoneHead>.line:first-child{height:40px;font-size:16px;gap:15px}.zoneHead>.line:first-child b{text-align:left}.zoneUser{padding:22px 0 15px;gap:13px}.zoneUser .face{width:64px;height:64px;font-size:25px;box-shadow:0 0 0 3px #ffffffb0}.zoneUser strong{font-size:19px}.zoneUser small{margin-top:4px}.friends img{width:18px;height:18px;object-fit:cover;border:1px solid var(--paper);border-radius:50%;margin-right:-5px;vertical-align:middle}.shortcuts{display:flex;justify-content:space-between;margin:5px 1px 0}.shortcuts button{display:grid;justify-items:center;gap:6px;font-size:12px;min-width:40px}.zone svg{width:21px;height:21px}.zone .selected{color:var(--blue)}.composer{display:flex;gap:14px;padding:12px 14px;border-radius:15px;margin:12px;background:var(--paper);color:var(--sub);font-size:14px}.zone article{background:var(--paper);margin:10px 0;padding:15px;overflow-wrap:anywhere}.zone article .face{width:39px;height:39px;font-size:16px}.zone article b{font-weight:550}.zone article p{white-space:pre-wrap;margin:10px 0;font-size:15px;line-height:1.65}.zone article>.line:first-child b,.remark b,.likers{color:#496589}.dark .zone article b,.dark .likers{color:#99c9ff}.toolsPost{margin:12px 0 9px;gap:20px}.toolsPost button{min-width:23px;min-height:27px}.commentBox{margin-top:12px;gap:8px}.zone article .commentBox .face{width:26px;height:26px;font-size:12px}.commentBox input{flex:1;background:var(--bg);border-radius:16px;padding:7px 12px;font-size:13px}.commentBox button{font-size:13px}.remark{display:flow-root;overflow-wrap:anywhere}.remark .more29{float:right;min-width:32px;min-height:28px;margin:-4px 0 0 6px;color:var(--sub);font-size:11px;letter-spacing:1px}.remark,.likers{font-size:13px;padding:3px 0}.likers svg{width:15px;height:15px}.postPic{display:block;max-width:100%;max-height:340px;border-radius:9px;object-fit:contain}.emptyZone{color:var(--sub);text-align:center;padding:42px 0;font-size:13px}.emptyZone svg{width:38px;height:38px;stroke-width:1.2;opacity:.6}.draftBox textarea{margin:12px 0}.zone>.row{padding-left:16px}
-.hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.tiles32{margin:14px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.tiles32 button{aspect-ratio:1;overflow:hidden;border-radius:9px;padding:0}.tiles32 img{width:100%;height:100%;object-fit:cover}.zone .generated32{width:65%;display:block;border-radius:14px;max-height:82cqw;object-fit:cover}
+.hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}#phone .film32 .remember34{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}#phone #remember33{padding:0!important;margin:0!important;border:0!important;box-sizing:border-box;position:relative}#phone #remember33:before{position:absolute;left:2px;top:2px;margin:0}#phone .film32 #relayBox33>*{margin-bottom:9px}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.tiles32{margin:14px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.tiles32 button{aspect-ratio:1;overflow:hidden;border-radius:9px;padding:0}.tiles32 img{width:100%;height:100%;object-fit:cover}.zone .generated32{width:65%;display:block;border-radius:14px;max-height:82cqw;object-fit:cover}
 
 .sheet7{position:absolute;inset:0;z-index:5;background:#10142860;display:flex;align-items:flex-end;backdrop-filter:blur(3px)}.panel7{background:var(--bg);color:var(--ink);padding:8px 16px 30px;width:100%;max-height:88%;overflow:auto;overscroll-behavior:contain;border-radius:25px 25px 0 0;animation:raise7 .19s ease-out}.panel7 p{overflow-wrap:anywhere}.grip7{margin:auto;width:35px;height:4px;background:#92929870;border-radius:5px}.sheetHead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:9px 0 16px;font-size:16px}.sheetHead button{color:var(--blue);justify-self:start;min-height:32px}.sheetHead button:last-child{justify-self:end;font-weight:600}.panel7 textarea{resize:none;font-size:16px;line-height:1.5;margin-bottom:8px;user-select:text}.panel7 small{display:block;margin:5px;color:var(--sub)}.red7,.options7,.sample7{background:var(--paper);padding:14px;width:100%;border-radius:15px}.sample7{color:var(--sub);margin-bottom:12px;overflow-wrap:anywhere;max-height:95px;overflow:hidden}.options7{padding:0}.options7 button{display:block;width:100%;padding:12px;color:var(--blue);font-size:16px}.options7 button+button{border-top:1px solid var(--line)}.options7 button:last-child,.red7{color:#ff3b30}.redCard{background:linear-gradient(145deg,#ff7853,#db3440);color:#fff0bf;padding:22px;border-radius:19px;text-align:center;margin:10px 0 14px;overflow-wrap:anywhere}.redCard b,.redCard label{display:block;font-size:32px;margin:10px 0;font-weight:550}.redCard input{width:72%;color:white;text-align:center}.redCard input::placeholder{color:#ffffff90}.redCard button{display:block;background:#ffdb91;color:#974422;font-size:24px;border-radius:50%;width:56px;height:56px;margin:15px auto 0}.bubble.cash{padding:0;background:#ff8957;color:white;width:64%;overflow:hidden}.cashTop{display:flex;gap:11px;align-items:center;padding:16px 12px}.cashTop .grow span{font-size:12px;opacity:.9}.cashTop b{font-size:15px;font-weight:500}.cashFoot{display:block;background:var(--paper);color:var(--sub);padding:7px 12px;font-size:11px}.pouch{width:30px;height:38px;border-radius:4px;background:radial-gradient(circle at 50% 38%,#ffe3a1 0 20%,transparent 22%),linear-gradient(#fb5642 38%,#d33a28 39%)}.cash.opened{opacity:.74}.sound{display:flex;gap:12px;align-items:center;min-width:70px}.transcript:not([hidden]){display:block;margin-top:8px;padding-top:7px;border-top:1px solid #aaa6}.quoted,.quote7{font-size:12px;opacity:.8;padding:5px 8px;background:#85868c24;border-radius:6px;margin-bottom:6px}.quote7{display:flex;margin:0 14px;align-items:center}.quote7 button{font-size:19px;width:26px}.bubble.stickerPic,.bubble.imagePic{padding:0;overflow:hidden;max-width:60%}.bubble.stickerPic{background:none;width:106px}.bubble.imagePic img,.bubble.stickerPic img{width:100%;max-height:260px;object-fit:contain}.bubble.imagePic>span:not(.quoted){display:block;padding:7px 10px;font-size:13px}.full7{width:100%;object-fit:contain;max-height:48dvh;border-radius:13px}.upload7{position:relative;background:var(--paper);display:grid;place-items:center;border-radius:15px;padding:12px;min-height:95px;margin-bottom:12px;color:var(--blue)}.upload7 img{max-width:100%;max-height:21dvh;object-fit:contain}.upload7 input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.packs7,.emoji7{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.packs7 button{border-radius:13px;background:var(--paper);padding:6px;font-size:11px}.packs7 button:first-child{font-size:24px;color:var(--blue);min-height:65px}.packs7 img{width:100%;aspect-ratio:1;object-fit:contain}.emoji7{grid-template-columns:repeat(8,1fr);margin-top:16px;font-size:22px}.noticeMsg{display:block;margin:12px auto;color:var(--sub);font-size:12px}.msg [data-go^=msg]{user-select:none;-webkit-touch-callout:none}.tools [data-go=packet]{color:#f14a43}#phone aside{z-index:9}@keyframes raise7{from{transform:translateY(55px);opacity:.4}}
 nav .hasDot{position:relative}nav .hasDot:after{content:"";position:absolute;right:-4px;top:0;width:9px;height:9px;border-radius:50%;background:#ff4936}
