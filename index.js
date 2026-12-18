@@ -437,7 +437,7 @@ function studio32(ui){
 }
 
 
-function engine(context,transport,notify,update){
+function engine(context,transport,notify,update,makeStore,canSync=()=>true){
  let auto32=()=>{};
  const slot='pearlPhone1';let current,task,secret='',endpoint='',queue=Promise.resolve(),pendingSave=null;
  const replies24=new Map();let musicJob24=null,social25=null;
@@ -452,9 +452,22 @@ function engine(context,transport,notify,update){
    动态:[...recent(s.posts,'用户'),...recent(f.posts,f.name)]}
  }
  function identify(c){const card=c.characters?.[c.characterId],id=c.chatId??c.getCurrentChatId?.()??card?.chat;return c.groupId==null&&card?.avatar&&id?JSON.stringify([card.avatar,id]):null}
- function sync(force=false){const c=context(),id=identify(c),solo=!!c.sealSolo;if(!force&&current?.id===id&&current.solo===solo)return false;
- pauseAuto();stop24();task?.abort();task=null;const data=c.chatMetadata?.[solo?soloSlot:slot];current={id,solo,card:c.characters?.[c.characterId],me:c.name1||'我',state:id&&data?.id===id?photoState(structuredClone(data),true):{id,log:[],posts:[],depth:4,mode:'st',wall:0}};current.state.solo=solo;initPeople(current);migrate9(c,current);return true}
- function save(){const session=current,c=context();if(!session.id||identify(c)!==session.id)throw Error('请先打开单角色对话');if(session.solo!==!!c.sealSolo)throw Error("手机线路已变化");c.chatMetadata[session.solo?soloSlot:slot]=structuredClone(photoState(session.state));
+ const store=makeStore?.({headers:()=>context().getRequestHeaders(),pack:x=>photoState(x),unpack:x=>photoState(x,true),notify,
+  receive(id,data){
+   const c=context();
+   if(current?.id!==id||identify(c)!==id||task||auto||replies24.size||musicJob24||social25||current.call26||current.chosen||!canSync())return false;
+   for(const key of [slot,soloSlot,'sealLine9']){
+    if(data[key]?.id===id)c.chatMetadata[key]=structuredClone(data[key]);
+    else if(c.chatMetadata[key]?.id===id)delete c.chatMetadata[key]
+   }
+   const previous=current;sync(true,true);schedule();current.events17=previous.events17;
+   update('storage35');return true
+  }
+ });
+ function sync(force=false,fromStore=false){const c=context(),id=identify(c),solo=!!c.sealSolo;if(!force&&current?.id===id&&current.solo===solo&&current.integrity===c.chatMetadata?.integrity)return false;
+ pauseAuto();stop24();task?.abort();task=null;const data=c.chatMetadata?.[solo?soloSlot:slot];current={id,solo,card:c.characters?.[c.characterId],me:c.name1||'我',state:id&&data?.id===id?photoState(structuredClone(data),true):{id,log:[],posts:[],depth:4,mode:'st',wall:0}};current.state.solo=solo;current.integrity=c.chatMetadata?.integrity;initPeople(current);migrate9(c,current);if(!fromStore)store?.enter(id,c.chatMetadata);return true}
+ function save(){const session=current,c=context();if(!session.id||identify(c)!==session.id)throw Error('请先打开单角色对话');if(session.integrity!==c.chatMetadata?.integrity||session.solo!==!!c.sealSolo)throw Error("手机线路已变化");c.chatMetadata[session.solo?soloSlot:slot]=structuredClone(photoState(session.state));
+ if(store)return store.save(session.id,c.chatMetadata);
  if(pendingSave===session)return queue;
  pendingSave=session;
  queue=queue.then(async()=>{if(pendingSave===session)pendingSave=null;const fresh=context();if(identify(fresh)===session.id)await fresh.saveMetadata()}).catch(()=>notify('存档失败，请检查酒馆连接'));return queue}
@@ -746,7 +759,9 @@ ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'�
  function safelyBusy(){return current.state.mode!=='custom'&&!auto?.signal.aborted}
  function pauseAuto(){auto?.abort()}
  async function tick(){
+  if(store?.loading)return;
   if(sync()){schedule();update();return}
+  if(store&&store.status!=='已就绪')return;
   if(since!==current){schedule();return}
   const session=current,{state:s,id,me}=session,c=context(),mins=periods[s.pace],now=Date.now();
   if(current.call26||!id||!mins||now<due||busy19()||document.hidden||!document.hasFocus()||!s.people.length)return;
@@ -800,10 +815,10 @@ ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'�
    const fresh={id,solo,wall:s.wall,dark:s.dark,large:s.large,depth:s.depth,mode:s.mode,server:s.server,model:s.model,nick:s.nick,active:s.active,posts:[],people:s.people.map(f=>({name:f.name,world:f.world,note:f.note,manual:f.manual,depth:f.depth,log:[]}))};
    c.chatMetadata[key]=fresh
   }
-  c.chatMetadata.sealLine9={id,solo};sync(true);schedule();queue=queue.then(()=>{const fresh=context();if(identify(fresh)===id)return fresh.saveMetadata()}).catch(()=>notify('保存线路失败，请检查连接'));return true
+  c.chatMetadata.sealLine9={id,solo};sync(true);schedule();if(store){store.save(id,c.chatMetadata);return true}queue=queue.then(()=>{const fresh=context();if(identify(fresh)===id)return fresh.saveMetadata()}).catch(()=>notify('保存线路失败，请检查连接'));return true
  }
 
- sync();schedule();return {dial27,ask32:ask8,trace32:trace,set auto32(fn){auto32=fn},video27,retry27,queue26,busy19,blocked19,diagnostics,comment17,musicReply,switchLine,schedule,tick,pauseAuto,discover,sync,save,reply,configure,models:async()=> (await request('models',null,AbortSignal.timeout(15000))).data.map(x=>x.id),get session(){return current},get blocked17(){return !!busy19()},get busy(){return !!current.call26?.job|| !!task||!!replies24.size||!!musicJob24||!!social25},get chatBusy(){return replies24.has(current.state.person)},typing24:f=>replies24.has(f),changed24:()=>update('auto'),get url(){return endpoint},get key(){return secret},cancel(){const f=current.state.person;if(replies24.has(f)){replies24.get(f).abort();replies24.delete(f);update();return}current.scanning=false;task?.abort();task=null;update()}}}
+ sync();schedule();return {store,dial27,ask32:ask8,trace32:trace,set auto32(fn){auto32=fn},video27,retry27,queue26,busy19,blocked19,diagnostics,comment17,musicReply,switchLine,schedule,tick,pauseAuto,discover,sync,save,reply,configure,models:async()=> (await request('models',null,AbortSignal.timeout(15000))).data.map(x=>x.id),get session(){return current},get blocked17(){return !!busy19()},get busy(){return !!current.call26?.job|| !!task||!!replies24.size||!!musicJob24||!!social25},get chatBusy(){return replies24.has(current.state.person)},typing24:f=>replies24.has(f),changed24:()=>update('auto'),get url(){return endpoint},get key(){return secret},cancel(){const f=current.state.person;if(replies24.has(f)){replies24.get(f).abort();replies24.delete(f);update();return}current.scanning=false;task?.abort();task=null;update()}}}
 
 const soloSlot='sealIndependent9',empty9=[];
 function story28(c,s){
@@ -841,7 +856,7 @@ function bindStory28(context,api){
  on('GENERATION_AFTER_COMMANDS',(type,opts,dry)=>{
   const c=context();let text='';
   try{
-   if(!dry&&!c.sealSolo&&c.groupId==null&&['normal','regenerate','swipe','continue',undefined].includes(type)){
+   if(!dry&&!api.store?.loading&&!c.sealSolo&&c.groupId==null&&['normal','regenerate','swipe','continue',undefined].includes(type)){
     api.sync();const a=api.session;
     if(a.id&&!a.solo&&!a.state.solo)text=story28(c,a.state)
    }
@@ -1810,14 +1825,15 @@ function end26(ui){
  delete session.call26;ui.draft=session.preCallDraft||'';delete session.preCallDraft;call.job?.abort();if(!call.start)return;call.friend.log.push({receipt:true,text:'视频通话 · '+duration26(call),...markTime(ui.context())});ui.api.save()
 }
 
-function mount(css){
+async function mount(css){
+ const {vault35}=await import('./storage.js');
  const context=()=>lineContext9(SillyTavern.getContext()),{apps,icon}=artwork();
  const host=document.createElement('div'),root=host.attachShadow({mode:'open'});document.documentElement.append(host);
  root.innerHTML=`<style>${css}</style><button id="orb" aria-label="海豹机 · sealphone" data-go="open">${icon('phone')}</button><div id="phone" hidden><div id="status"><span></span><button class="island" data-go="close" aria-label="收起手机"></button><svg viewBox="0 0 72 18" fill="currentColor"><path d="M0 14V10h3v4zm5 0V8h3v6zm5 0V5h3v9zm5 0V2h3v12zM22 6q10-9 20 0l-2 2q-8-7-16 0zm4 4q6-6 12 0l-2 2q-4-4-8 0zm4 3q2-2 4 0l-2 3z"/><rect x="47" y="3" width="21" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="5" width="16" height="8" rx="1.5"/><rect x="70" y="7" width="2" height="4"/></svg></div><main></main><button class="hide11" data-go="close" aria-label="关闭海豹机">⌄</button><button id="bar" aria-label="回到桌面，聊天中上滑请求回复"><i></i></button><aside></aside></div>`;
  const $=q=>root.querySelector(q),p=$('#phone'),orb=$('#orb'),main=$('main'),bar=$('#bar');
  let page='home',timer,draft='',tray=false,voice=false,limit=80,modelList=[];
  function notify(msg){clearTimeout(timer);$('aside').textContent=msg;timer=setTimeout(()=>$('aside').textContent='',3400)}
- const api=engine(context,window.fetch.bind(window),notify,refresh);
+ const api=engine(context,window.fetch.bind(window),notify,refresh,vault35,()=>p.hidden||(!draft&&!$('.sheet7')&&!$('.dock11')&&!root.activeElement?.matches('input,textarea,select')&&['home','QQ','chat','相册','联系人','动态'].includes(page)));
  bindStory28(context,api);
  const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  const time=()=>storyClock(context()).clock||'--:--',date=()=>{const t=storyClock(context());return [t.day,t.weekday].filter(Boolean).join(' ')||'剧情日期未明'};
@@ -1825,7 +1841,11 @@ function mount(css){
  const btn=(go,text,cl='',attr='')=>`<button data-go="${go}" class="${cl}" ${attr}>${text}</button>`,row=(title,body)=>`<label class="row"><span>${title}</span>${body}</label>`,input=(id,val,placeholder='',type='text')=>`<input id="${id}" type="${type}" autocomplete="off" value="${esc(val)}" placeholder="${placeholder}">`;
  let studio;const radio=radio13({api,context,notify,render,root,$,esc,btn,p,getPage:()=>page,go:v=>{page=v;render()}});
  function reset(){$('.sheet7')?.remove();page='home';draft='';voice=tray=false;limit=80;notify('');render()}
- function refresh(reason,target){if(reason==='qq'&&page==='chat'&&target!==api.session.state.person){badge();return}if((reason==='qq'||reason==='auto')&&page==='chat'&&!p.hidden&&root.activeElement?.id==='draft'&&!$('.sheet7')&&!api.session.chosen){render(true);return}if(reason==='auto'){
+ function refresh(reason,target){
+ if(reason==='storage35'){
+  if(!['home','QQ','联系人','相册','动态'].includes(page)||p.hidden)reset();else render();return
+ }
+ if(reason==='qq'&&page==='chat'&&target!==api.session.state.person){badge();return}if((reason==='qq'||reason==='auto')&&page==='chat'&&!p.hidden&&root.activeElement?.id==='draft'&&!$('.sheet7')&&!api.session.chosen){render(true);return}if(reason==='auto'){
  if($('.dock11')||api.session.chosen||$('.sheet7')||p.hidden||root.activeElement?.matches('input,textarea,select')||!['home','QQ','联系人','动态','chat','cardView'].includes(page)){badge();return}
  if(page==='动态'){if([...root.querySelectorAll('.commentBox input')].some(el=>el.value))return;const top=$('.zone')?.scrollTop;render();if($('.zone'))$('.zone').scrollTop=top||0;return}
  if(page==='QQ'&&($('#search')?.value||$('.qrow.reveal')))return;
@@ -1847,7 +1867,7 @@ function mount(css){
  else if(page==='相册')html=id?studio.album(head,btn):head('home','相册')+'<p class="center">请先打开单人对话</p>';
  else if(page==='外观')html=head('home','外观')+'<div class="scroll look26"><h4>桌面壁纸</h4><div class="preview26">'+btn('wall26','更换壁纸')+'</div>'+(wall?btn('clear26wall','恢复默认壁纸','row link'):'')+'<h4>应用图标</h4><div class="card">'+Object.keys(apps).map(k=>'<div class="row">'+btn('icon26'+k,'<span class="icon" style="background:'+apps[k][0]+'">'+(local26(look[k])?'<img class="official" src="'+look[k]+'" alt="">':apps[k][1])+'</span>'+k,'grow line')+btn('icon26'+k,'更换','link')+(local26(look[k])?btn('clear26'+k,'还原','link'):'')+'</div>').join('')+'</div></div>';
 
- else if(page==='设置')html=head('home','',btn('apply','保存'))+`<div class="scroll"><h1>设置</h1>${profile}${lineSettings9(s)}<h4>照片与相册</h4><div class="card">${btn('nai32','NovelAI 文生图　›','row link')}</div><h4>模型与连接</h4><div class="card"><button class="row link" data-go="jobs17">API 后台 · 请求记录与运行状态　›</button></div><div class="card">${row('回复来源',`<select id="mode"><option value="st">跟随酒馆</option><option value="custom" ${s.mode==='custom'?'selected':''}>独立 API</option></select>`)}<div id="custom" ${s.mode==='st'?'hidden':''}>${row('接口',input('url',s.server||api.url,'https://…/v1'))}${row('密钥',input('key',s.server&&s.server!==api.url?'':api.key,'仅本页有效','password'))}${row('模型',input('model',s.model,'输入模型 ID').replace('<input','<input autocomplete="off"')+'<datalist id="models">'+modelList.map(x=>`<option value="${esc(x)}"></option>`).join('')+'</datalist>')}<button data-go="models" class="row link">获取模型列表</button><button data-go="choose8" class="row link" ${modelList.length?'':'hidden'}>选择模型</button><small>OpenAI 兼容接口，需允许跨域。地址和密钥本页共享，刷新清空。生成会发送角色设定、近期私聊与所选正文。</small></div></div><h4>图片识别 · 当前对话</h4><div class="card">${row('AI 识图',`<input role="switch" type="checkbox" id="vision" style="flex:none;margin-left:auto" ${s.vision?'checked':''}>`)}</div><small class="hint8">开启后，回复和主动互动会把上下文中最近 4 张照片或表情包（含直链）发送给当前模型，可能增加费用。需支持视觉的聊天补全接口。关闭时只发文字。</small><h4>聊天上下文 · 最多 200 楼</h4><div class="card">${row('默认读取正文',`<select id="depth">${options9(s.depth)}</select>`)}<small class="hint8">${s.solo?'独立线不读取正文。':'好友可在聊天设置单独调整。楼数越多，费用越高，可能超出模型限制。'}</small><textarea id="style"  rows="3" placeholder="自定义回复风格…">${esc(s.style)}</textarea></div>${interactionOptions(s,row)}<h4>显示与亮度</h4><div class="card">${['dark','large'].map((k,i)=>row(i?'放大聊天文字':'深色模式',`<input type="checkbox" id="${k}" style="flex:none;margin-left:auto" ${s[k]?'checked':''}>`)).join('')}${row('桌面壁纸',`<select id="wall">${['珍珠粉','深海蓝','日落'].map((v,i)=>`<option value="${i}" ${s.wall===i?'selected':''}>${v}</option>`).join('')}</select>`)}</div><h4>手机存档 · ${s.solo?"独立线":"正文线"}</h4><div class="card post">${n} · ${s.people.length} 位好友 · ${s.people.reduce((n,f)=>n+f.log.length,0)} 条消息<br><small>${esc(id?JSON.parse(id)[1]:'尚未连接')}</small>${transferBar('save',btn)}${api.session.undo10?btn('lib9undo','撤销上次导入','row link'):''}</div></div>`;
+ else if(page==='设置')html=head('home','',btn('apply','保存'))+`<div class="scroll"><h1>设置</h1>${profile}${lineSettings9(s)}<h4>照片与相册</h4><div class="card">${btn('nai32','NovelAI 文生图　›','row link')}</div><h4>模型与连接</h4><div class="card"><button class="row link" data-go="jobs17">API 后台 · 请求记录与运行状态　›</button></div><div class="card">${row('回复来源',`<select id="mode"><option value="st">跟随酒馆</option><option value="custom" ${s.mode==='custom'?'selected':''}>独立 API</option></select>`)}<div id="custom" ${s.mode==='st'?'hidden':''}>${row('接口',input('url',s.server||api.url,'https://…/v1'))}${row('密钥',input('key',s.server&&s.server!==api.url?'':api.key,'仅本页有效','password'))}${row('模型',input('model',s.model,'输入模型 ID').replace('<input','<input autocomplete="off"')+'<datalist id="models">'+modelList.map(x=>`<option value="${esc(x)}"></option>`).join('')+'</datalist>')}<button data-go="models" class="row link">获取模型列表</button><button data-go="choose8" class="row link" ${modelList.length?'':'hidden'}>选择模型</button><small>OpenAI 兼容接口，需允许跨域。地址和密钥本页共享，刷新清空。生成会发送角色设定、近期私聊与所选正文。</small></div></div><h4>图片识别 · 当前对话</h4><div class="card">${row('AI 识图',`<input role="switch" type="checkbox" id="vision" style="flex:none;margin-left:auto" ${s.vision?'checked':''}>`)}</div><small class="hint8">开启后，回复和主动互动会把上下文中最近 4 张照片或表情包（含直链）发送给当前模型，可能增加费用。需支持视觉的聊天补全接口。关闭时只发文字。</small><h4>聊天上下文 · 最多 200 楼</h4><div class="card">${row('默认读取正文',`<select id="depth">${options9(s.depth)}</select>`)}<small class="hint8">${s.solo?'独立线不读取正文。':'好友可在聊天设置单独调整。楼数越多，费用越高，可能超出模型限制。'}</small><textarea id="style"  rows="3" placeholder="自定义回复风格…">${esc(s.style)}</textarea></div>${interactionOptions(s,row)}<h4>显示与亮度</h4><div class="card">${['dark','large'].map((k,i)=>row(i?'放大聊天文字':'深色模式',`<input type="checkbox" id="${k}" style="flex:none;margin-left:auto" ${s[k]?'checked':''}>`)).join('')}${row('桌面壁纸',`<select id="wall">${['珍珠粉','深海蓝','日落'].map((v,i)=>`<option value="${i}" ${s.wall===i?'selected':''}>${v}</option>`).join('')}</select>`)}</div><h4>手机存档 · ${s.solo?"独立线":"正文线"}</h4><div class="card post">${n} · ${s.people.length} 位好友 · ${s.people.reduce((n,f)=>n+f.log.length,0)} 条消息<br><small>${esc(id?JSON.parse(id)[1]:'尚未连接')}</small><br><small>独立存档同步 · ${esc(api.store?.status||'本地')}</small>${transferBar('save',btn)}${api.session.undo10?btn('lib9undo','撤销上次导入','row link'):''}</div></div>`;
  else if(page==='add')html=addScreen(api.session,btn,esc,head,api.busy);
  else if(page==='chat'){
  if(id&&!p.hidden&&s.unread){s.unread=0;badge();api.save()}
@@ -1878,7 +1898,7 @@ function mount(css){
 
 function bind(ui){
  const {root,$,api,p,orb,bar,context,notify,render,reset,esc,apps,time,date}=ui;
- function guard(){if(api.sync()){reset();return false}return true} gestures(ui,guard);
+ function guard(){if(api.sync()){reset();return false}if(api.store?.loading)return false;return true} gestures(ui,guard);
  const messages=chatTools(ui,guard);ui.studio=studio32(ui);ui.setStudio(ui.studio);
  function send(){const text=ui.draft.trim();if(!text)return;ui.draft='';if(!messages.send({text}))ui.draft=text;else if(api.session.call26)void api.video27();$('#draft')?.focus()}
  root.addEventListener('input',e=>{const t=e.target;if(t.id==='query'){for(const hit of root.querySelectorAll('.hit'))hit.hidden=!hit.textContent.toLowerCase().includes(t.value.toLowerCase())}if(t.dataset.pref&&guard()){api.session.state.person[t.dataset.pref]=t.checked;api.save();if(t.dataset.pref==='autoDownload')notify('已记录偏好，文件传输尚未开放')}if(t.id==='post')api.session.text=t.value;if(t.id==='signature'&&$('#autoBio'))$('#autoBio').checked=false;if(t.id==='draft')ui.draft=t.value;if(t.id==='mode')$('#custom').hidden=t.value==='st';if(t.id==='url')$('#key').value='';if(t.id==='search'){const q=t.value.trim().toLowerCase();api.session.state.people.forEach((f,i)=>{const item=$('#friend').querySelector('[data-go=person'+i+']');if(item)(item.closest('.qrow')||item).hidden=![f.name,f.note,f.world,...f.log.map(m=>m.text)].some(x=>x?.toLowerCase().includes(q))})}});
@@ -1907,7 +1927,7 @@ function bind(ui){
   paint();return
  }
  if(k==='音乐'||k.startsWith('mu:'))return ui.radio.action(k);
- if(k==='open'||k==='close'){orb.hidden=k==='open';p.hidden=!orb.hidden;if(k==='close'){$('.sheet7')?.remove();root.activeElement?.blur()}fit11();render();return}
+ if(k==='open'||k==='close'){orb.hidden=k==='open';p.hidden=!orb.hidden;if(k==='close'){$('.sheet7')?.remove();root.activeElement?.blur()}fit11();render();api.store?.pull();return}
  if(id&&(k==='details'||k==='chat')&&!s.person){ui.page='add';render();return}if(!id&&k!=='home'&&(!['提示词','book9','entry9'].includes(k)&&!k.startsWith('lib9')&&(!apps[k]||['QQ','设置'].includes(k))))return notify('请先打开酒馆里的单角色对话');
  if(messages.handle(k,e))return;if(libraryClick9(k,ui))return; if(socialAction(k,ui)||profileAction(k,ui))return;if(k==='scan')return api.discover();
  if(/^(person|manual|import|remove|undo)/.test(k)){
@@ -2354,6 +2374,33 @@ function transfer10(ui,kind,importing,done){
    let data=txt;
    if(json||save||/^\s*[\[{]/.test(txt)){try{data=JSON.parse(txt)}catch{ensure10(!json&&!save,'JSON 格式错误')}}
    const confirm=(msg,apply)=>confirm7(ui,label,msg,'确认导入',()=>{if(api.busy)return notify('请等待生成结束');api.pauseAuto();apply()});
+   if(save&&data?.format==='sealphone-recover-1'){
+    ensure10(data.id===s.id&&!!data.solo===!!s.solo&&Array.isArray(data.who),'请选择原角色的对应聊天与线路');
+    const f=s.people.find(x=>x.name===data.who[0]&&(x.world||'')===data.who[1]);
+    ensure10(f&&Array.isArray(data.log)&&Array.isArray(data.album),'没有匹配的联系人或记录');
+    const photos=[],msgs=[];
+    for(const pic of data.album){
+     ensure10(photo32(pic?.src)&&typeof pic.prompt==='string','无效的本机照片');
+     if(s.album32?.some(x=>x.src===pic.src)||photos.some(x=>x.src===pic.src))continue;
+     const clean={src:pic.src};
+     for(const k of ['desc','prompt','artist','negative','model','size','steps','scale','seed'])if(['string','number'].includes(typeof pic[k]))clean[k]=pic[k];
+     photos.push(clean)
+    }
+    for(const m of data.log){
+     ensure10(!m?.video26&&typeof m?.text==='string'&&Number.isFinite(m.time)&&(!m.art32||photo32(m.art32)),'仅支持恢复文字和本机照片');
+     if([...f.log,...msgs].some(x=>x.time===m.time&&x.text===m.text))continue;
+     const clean={time:m.time,text:m.text};
+     for(const k of ['mine','imagined','plot','art32'])if(['boolean','string','number'].includes(typeof m[k]))clean[k]=m[k];
+     msgs.push(clean)
+    }
+    ensure10(photos.length+msgs.length>0,'这些记录已存在');
+    return confirm7(ui,'补回缺失的照片和消息','仅向 '+f.name+' 添加 '+msgs.length+' 条消息、'+photos.length+' 张照片。保留现有内容和设置。','合并记录',async()=>{
+     if(api.sync()||api.session!==session||api.busy||!s.people.includes(f))return notify('会话已变化，请重新选择文件');
+     for(const m of msgs){const i=f.log.findIndex(x=>x.time>m.time);f.log.splice(i<0?f.log.length:i,0,m)}
+     (s.album32??=[]).push(...photos);s.album32.sort((x,y)=>y.src.localeCompare(x.src));
+     await api.save();if(api.session===session){done();notify(api.store?.status==='已就绪'?'已补回缺失记录':'正在同步，请暂勿刷新')}
+    })
+   }
    if(save){
     const v=phone10(data,s);
     return confirm('将替换当前'+(s.solo?'独立线':'正文线')+'，共 '+v.people.length+' 位好友、'+v.people.reduce((n,f)=>n+f.log.length,0)+' 条消息。保留当前连接，关闭识图与主动互动。切换线路或刷新前可在设置撤销。',()=>restore10(ui,v))
