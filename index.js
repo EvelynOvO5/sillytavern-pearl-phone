@@ -61,7 +61,7 @@ function musicText18(raw,automatic){
 function engine(context,transport,notify,update){
  const slot='pearlPhone1';let current,task,secret='',endpoint='',queue=Promise.resolve(),pendingSave=null;
  const replies24=new Map();let musicJob24=null,social25=null;
- function stop24(){social25?.abort();social25=null;for(const job of replies24.values())job.abort();replies24.clear();musicJob24?.abort();musicJob24=null}
+ function stop24(){current?.call26?.job?.abort();social25?.abort();social25=null;for(const job of replies24.values())job.abort();replies24.clear();musicJob24?.abort();musicJob24=null}
  function shared24(s,f,channel){
   const clip=x=>String(x||'').slice(0,240);
   const recent=(posts=[],author)=>posts.filter(m=>!m.journal).slice(0,4).map(m=>[author,clip(postSummary(m)),(m.comments||[]).slice(-4).map(x=>[x.author||(x.by==='char'?author:'用户'),clip(x.text||x)])]);
@@ -251,25 +251,89 @@ function engine(context,transport,notify,update){
   }catch(e){done.fail(e);throw Error(done.status()||'检查连接和模型')}finally{clearTimeout(timeout);if(musicJob24===controller)musicJob24=null}
  }
 
- async function reply(redo=false,queued=null){if(sync()||task)return;const target25=queued||current.state.person;if(!target25||!current.state.people.includes(target25))return;const inFlight=replies24.get(target25);if(inFlight){if(!redo&&target25.log.length>inFlight.length25)inFlight.again=true;return}const session=current,{card,me,id}=session,s=queued?{...session.state,person:queued,log:queued.log}:session.state;if(!id)return notify('请选择角色对话');let end=s.log.length;if(redo)while(end&&!s.log[end-1].mine&&!s.log[end-1].recalled)end--;if(!end||(!s.log[end-1].mine&&!s.log[end-1].recalled&&!s.log.some(m=>m.pending25))||redo&&end===s.log.length)return notify(redo?'暂无可重新生成的回复':'先发一条消息吧');
+ function dial27(){
+  if(sync()||!current.id||!current.state.person||current.call26)return;
+  current.call26={friend:current.state.person,from:current.state.log.length,start:0,last:[],phase:'dial',job:null};
+  return video27()
+ }
+ async function video27(retry=false){
+  if(sync())return;
+  const session=current,call=session.call26,f=call?.friend,s=session.state;
+  if(!call||f!==s.person||!s.people.includes(f))return;
+  if(call.job){
+   if(!retry){call.again=true;return}
+   call.job.abort()
+  }
+  const rows=f.log.slice(call.from).filter(m=>m.video26);
+  const old=retry&&!rows.at(-1)?.mine?call.last||[]:[];
+  const greeting=!call.start||old.length>0&&!rows.some(m=>m.mine);
+  const controller=new AbortController();
+  call.job=controller;call.again=false;call.phase=call.start?'live':'dial';
+  const valid=()=>session===current&&session.call26===call&&call.job===controller&&s.people.includes(f)&&identify(context())===session.id;
+  const done=trace('QQ 视频 · '+(greeting?'接听':'通话')+' · '+f.name,controller);
+  const timer=setTimeout(()=>controller.abort('timeout'),75000);
+  try{
+   update('qq',f);
+   const c=context(),me=s.nick||session.me,card=c.characters[c.characterId]||session.card;
+   const system=['角色资料：'+cardText(card).replaceAll('{{char}}',()=>f.name).replaceAll('{{user}}',()=>me),f.manual,
+    ...bookRules9(c,s,'video').map(t=>t.replaceAll('{{char}}',()=>f.name).replaceAll('{{user}}',()=>me)),
+    greeting?'对方刚拨来视频，你接通后先自然地开口。这次通话中对方还没说话，不要等待对方先开口。':'正在视频通话，自然回应对方刚才说的话。',
+    '只返回本次说的内容，换行可分句。不要输出操作标签或角色名。'].filter(Boolean).join('\n');
+   const log=f.log.filter(m=>!old.includes(m));
+   const prompt=JSON.stringify({场景:greeting?'QQ 视频刚接通，主动开口':'QQ 视频通话中',角色:f.name,用户:me,世界:f.world,剧情:plotLines(c,s,f),共同记忆:shared24(s,f,'qq'),一起听:listening13(f),
+    近期聊天:log.slice(-40).map(m=>[m.mine?me:f.name,m.video26?'视频':'QQ',forModel(m,log)]),本次视频:rows.filter(m=>!old.includes(m)).slice(-20).map(m=>[m.mine?me:f.name,m.text])});
+   const round=round26(s,c,f,system,prompt);
+   const aborted=new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('已取消')),{once:true}));
+   const raw=await Promise.race([ask8(s,c,round.sys+'\n'+priority26(c,s,'video'),round.prompt,[],controller.signal),aborted]);
+   if(!valid()||controller.signal.aborted)return done('已结束');
+   const parts=splitReply(round.read(raw)).text.split(/\n+/).map(v=>v.trim()).filter(Boolean).slice(0,8);
+   if(!parts.length)throw Error('空响应');
+   const batch=parts.map(text=>({text,video26:true,...markTime(c)}));
+   const at=old.length?f.log.indexOf(old[0]):f.log.length;
+   if(at<0||!old.every((m,i)=>f.log[at+i]===m))throw Error('上下文变化');
+   f.log.splice(at,old.length,...batch);call.last=batch;
+   if(!call.start)call.start=Date.now();
+   call.phase='live';done('成功 · 已接通');await save()
+  }catch(e){done.fail(e);if(valid())call.phase='lost'}
+  finally{
+   clearTimeout(timer);
+   if(valid()){
+    call.job=null;
+    if(call.again&&call.phase==='live')void video27();
+    else update('qq',f)
+   }
+  }
+ }
+ function retry27(){
+  if(sync())return;
+  if(current.call26)return video27(true);
+  const f=current.state.person;if(!f)return;
+  const job=replies24.get(f);
+  if(job){job.abort();replies24.delete(f)}
+  const last=f.log.at(-1);
+  if(!last||last.receipt||last.video26){update();return notify('暂无可重试的消息')}
+  return reply(!last.mine&&!last.recalled&&!f.log.some(m=>m.pending25))
+ }
+
+ async function reply(redo=false,queued=null){if(sync()||task)return;if(current.call26&&!queued)return redo?retry27():video27();const target25=queued||current.state.person;if(!target25||!current.state.people.includes(target25))return;const inFlight=replies24.get(target25);if(inFlight){if(!redo&&target25.log.length>inFlight.length25)inFlight.again=true;return}const session=current,{card,me,id}=session,s=queued?{...session.state,person:queued,log:queued.log}:session.state;if(!id)return notify('请选择角色对话');let end=s.log.length;if(redo)while(end&&!s.log[end-1].mine&&!s.log[end-1].recalled&&!s.log[end-1].receipt&&!s.log[end-1].video26)end--;if(redo?end===s.log.length:!end||(!s.log[end-1].mine&&!s.log[end-1].recalled&&!s.log.some(m=>m.pending25)))return notify(redo?'暂无可重新生成的回复':'先发一条消息吧');
  const target=s.person,snapshot=target.log.slice(),tail=snapshot.at(-1),controller=new AbortController();
  replies24.set(target,controller);controller.length25=snapshot.length;
  const timeout=setTimeout(()=>{if(replies24.get(target)===controller){controller.abort('timeout');replies24.delete(target);if(current===session)update('qq',target)}},90000);
  const done=trace('QQ 私聊 · '+target.name,controller);update('qq',target);
  try{const c=context(),live=c.characters[c.characterId]||card;
  const story=plotLines(c,s,target),track=listening13(target),record=radioLive.get(target)?.song;
- const call=session.call26?.friend===target?session.call26:null,recent=snapshot.slice(Math.max(0,end-40),end);
+ const recent=snapshot.slice(Math.max(0,end-40),end);
  const photos=recent.filter(m=>m.mine&&!m.recalled&&!m.sticker&&m.pic&&picture10(m.pic)).slice(-4);
  const avatarRule=photos.length?[(socialSettings(c).avatar??defaults.avatar).replaceAll('{{user}}',()=>s.nick||me).replaceAll('{{char}}',()=>target.name),'头像仅可从本次编号的用户照片中选。确定更换才在末尾 <qq> JSON 里写 "avatar":照片编号。没有识图时不能声称看到了照片内容。'].join('\n'):'';
 
- const systemPrompt=`${s.person.manual?"手动补充："+s.person.manual:""}角色资料：${cardText(live).replaceAll('{{user}}',()=>me).replaceAll('{{char}}',()=>target.name)}\n${call?bookRules9(c,s,'video').join('\n').replaceAll('{{char}}',()=>target.name).replaceAll('{{user}}',()=>s.nick||me):rules(c,s,"chat")}\n剧情时间：${stamp(storyClock(c))}
+ const systemPrompt=`${s.person.manual?"手动补充："+s.person.manual:""}角色资料：${cardText(live).replaceAll('{{user}}',()=>me).replaceAll('{{char}}',()=>target.name)}\n${rules(c,s,"chat")}\n剧情时间：${stamp(storyClock(c))}
 ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'禁止发说说，省略 post。':''}公开说说不得泄露私聊内容。若有标记为待回复的补充消息，即使之后已有上一轮答复，也要结合上下文回应这些补充。${track?'你们正在一起听，可以自然接着聊。喜欢这首歌时可在消息正文末尾附加 [收藏]。':''}`;
- const prompt=JSON.stringify({场景:call?'QQ 视频通话中':'QQ 私聊',共同记忆:shared24(s,target,'qq'),一起听:track,现状:presence(s.person),个签:s.person.bio||'',上条说说:postSummary(s.person.posts?.[0]||{}),剧情:story,聊天:s.log.slice(Math.max(0,end-40),end).map(m=>[m.recalled?'系统提示':m.mine?s.nick||me:s.person.name,(m.video26?'[视频通话] ':'')+(photos.includes(m)?'[可用头像照片 '+(photos.indexOf(m)+1)+'] ':'')+forModel(m,s.log),m.pending25?"待回复":""])});
+ const prompt=JSON.stringify({场景:redo&&(!end||s.log[end-1]?.receipt)?'QQ 私聊，主动开启话题':'QQ 私聊',共同记忆:shared24(s,target,'qq'),一起听:track,现状:presence(s.person),个签:s.person.bio||'',上条说说:postSummary(s.person.posts?.[0]||{}),剧情:story,聊天:s.log.slice(Math.max(0,end-40),end).map(m=>[m.recalled?'系统提示':m.mine?s.nick||me:s.person.name,(m.video26?'[视频通话] ':'')+(photos.includes(m)?'[可用头像照片 '+(photos.indexOf(m)+1)+'] ':'')+forModel(m,s.log),m.pending25?"待回复":""])});
  const round=round26(s,c,target,systemPrompt,prompt);
- let result=await ask8(s,c,[round.sys,avatarRule,priority26(c,s,call?'video':'chat')].join('\n'),round.prompt,recent,controller.signal);
+ let result=await ask8(s,c,[round.sys,avatarRule,priority26(c,s,'chat')].join('\n'),round.prompt,recent,controller.signal);
 
  if(controller.signal.aborted||session!==current||identify(context())!==id||!s.people.includes(target)||target.log[snapshot.length-1]!==tail||target.log.length<snapshot.length)return done('已返回 · 上下文已变化');
- const {text:body,meta}=splitReply(round.read(result));const like=track&&record&&/\[收藏\]\s*$/.test(body);const parts=(like?body.replace(/\[收藏\]\s*$/,''):body).split(/\n+/).map(v=>v.trim()).filter(Boolean).slice(0,6);if(!parts.length)throw Error('没有收到文字，原消息已保留');const f=target;if(updateProfile(f,meta,c).posted){s.socialDot=true;queue26(f.posts[0])}const batch=incoming(parts,s,f,c);if(!batch.length)throw Error('没有可用消息');if(call)for(const m of batch)m.video26=true;
+ const {text:body,meta}=splitReply(round.read(result));const like=track&&record&&/\[收藏\]\s*$/.test(body);const parts=(like?body.replace(/\[收藏\]\s*$/,''):body).split(/\n+/).map(v=>v.trim()).filter(Boolean).slice(0,6);if(!parts.length)throw Error('没有收到文字，原消息已保留');const f=target;if(updateProfile(f,meta,c).posted){s.socialDot=true;queue26(f.posts[0])}const batch=incoming(parts,s,f,c);if(!batch.length)throw Error('没有可用消息');
  const selected=photos[meta.avatar-1];
  if(selected&&selected.pic!==f.other&&f.log.includes(selected)&&!selected.recalled){setPortrait(f,false,selected.pic);batch.push({receipt:true,text:f.name+' 更换了头像',...markTime(c)})}
  for(const m of snapshot)delete m.pending25;if(like)radioLive.get(f)?.collect?.(record);if(redo)f.log.splice(end,snapshot.length-end,...batch);else f.log.push(...batch);f.unread=(f.unread||0)+batch.length;await save();done('成功 · 已回复');if(current===session&&f!==s.person&&!f.mute)notify((f.note||f.name)+' 发来消息')
@@ -305,7 +369,7 @@ ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'�
   if(sync()){schedule();update();return}
   if(since!==current){schedule();return}
   const session=current,{state:s,id,me}=session,c=context(),mins=periods[s.pace],now=Date.now();
-  if(!id||!mins||now<due||busy19()||document.hidden||!document.hasFocus()||!s.people.length)return;
+  if(current.call26||!id||!mins||now<due||busy19()||document.hidden||!document.hasFocus()||!s.people.length)return;
   const card=c.characters[c.characterId];if(!card)return;
   if(s.mode==='custom'&&(!endpoint||!s.model||s.server!==endpoint))return;
    const plots=new Map(),getPlot=f=>{const n=depth9(s,f);if(!plots.has(n))plots.set(n,plotLines(c,s,f));return plots.get(n)};
@@ -359,7 +423,7 @@ ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'�
   c.chatMetadata.sealLine9={id,solo};sync(true);schedule();queue=queue.then(()=>{const fresh=context();if(identify(fresh)===id)return fresh.saveMetadata()}).catch(()=>notify('保存线路失败，请检查连接'));return true
  }
 
- sync();schedule();return {queue26,busy19,blocked19,diagnostics,comment17,musicReply,switchLine,schedule,tick,pauseAuto,discover,sync,save,reply,configure,models:async()=> (await request('models',null,AbortSignal.timeout(15000))).data.map(x=>x.id),get session(){return current},get blocked17(){return !!busy19()},get busy(){return !!task||!!replies24.size||!!musicJob24||!!social25},get chatBusy(){return replies24.has(current.state.person)},typing24:f=>replies24.has(f),changed24:()=>update('auto'),get url(){return endpoint},get key(){return secret},cancel(){const f=current.state.person;if(replies24.has(f)){replies24.get(f).abort();replies24.delete(f);update();return}current.scanning=false;task?.abort();task=null;update()}}}
+ sync();schedule();return {dial27,video27,retry27,queue26,busy19,blocked19,diagnostics,comment17,musicReply,switchLine,schedule,tick,pauseAuto,discover,sync,save,reply,configure,models:async()=> (await request('models',null,AbortSignal.timeout(15000))).data.map(x=>x.id),get session(){return current},get blocked17(){return !!busy19()},get busy(){return !!current.call26?.job|| !!task||!!replies24.size||!!musicJob24||!!social25},get chatBusy(){return replies24.has(current.state.person)},typing24:f=>replies24.has(f),changed24:()=>update('auto'),get url(){return endpoint},get key(){return secret},cancel(){const f=current.state.person;if(replies24.has(f)){replies24.get(f).abort();replies24.delete(f);update();return}current.scanning=false;task?.abort();task=null;update()}}}
 
 const soloSlot='sealIndependent9',empty9=[];
 function lineContext9(c){
@@ -914,7 +978,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
   if(!playing||audio.paused||audio.seeking||delta<=0||wall<=0||delta>wall+1||!live.song)return;
   const elapsed=Math.min(delta,wall);saveAt+=elapsed;music(friend).seconds+=elapsed;
   if(saveAt>=60){saveAt=0;if(!api.sync())api.save();else{check();return}}
-  if(auto16&&now>=nextAuto&&!typing&&!music(friend).log.some(m=>m.pending25)&&!api.busy19?.('music',friend)&&!(getPage()==='chat'&&owner.state.person===friend&&$('#draft')?.value.trim())&&!draft16.trim()&&!document.hidden&&document.hasFocus()){
+  if(!api.session.call26&&auto16&&now>=nextAuto&&!typing&&!music(friend).log.some(m=>m.pending25)&&!api.busy19?.('music',friend)&&!(getPage()==='chat'&&owner.state.person===friend&&$('#draft')?.value.trim())&&!draft16.trim()&&!document.hidden&&document.hasFocus()){
    void talk16(true)
   }
  }
@@ -1257,12 +1321,17 @@ const radioCSS=`
 
 function appearance26(c){return c.extensionSettings?.sealAppearance26||{}}
 function local26(pic){return typeof pic==='string'&&pic.startsWith('data:image/')&&picture10(pic)?pic:''}
-function duration26(call){const t=Math.floor((Date.now()-call.start)/1000);return [Math.floor(t/60),t%60].map(v=>String(v).padStart(2,'0')).join(':')}
+function duration26(call){if(!call.start)return '00:00';const t=Math.floor((Date.now()-call.start)/1000);return [Math.floor(t/60),t%60].map(v=>String(v).padStart(2,'0')).join(':')}
 function callView26(call,s,face,n,draft,esc,btn,busy){
  const tile=mine=>{const src=local26(mine?s.videoSelf26:s.person.videoOther26);
  return btn(mine?'self26':'other26',(src?'<img src="'+src+'" alt="">':face(mine))+'<span class="camLabel26">'+(mine?'我':'切换画面')+'</span>',mine?'mini26':'stage26','aria-label="'+(mine?'更换我的画面':'更换对方画面')+'"')};
  const rows=s.log.slice(call.from).filter(m=>m.video26).slice(-60).map(m=>'<div class="'+(m.mine?'mine26':'')+'"><span>'+esc(messageText(m))+'</span></div>').join('');
- return '<section class="call26">'+tile(false)+tile(true)+'<header><div><b>'+n+'</b><small>●　视频通话　<time>'+duration26(call)+'</time></small></div></header><div id="log" class="scroll">'+rows+'<small>'+(busy?'对方正在说话…':rows?'':'点画面可换图 · 上滑底部横条回复')+'</small></div><div class="compose"><input id="draft" maxlength="5000" placeholder="说点什么…" value="'+esc(draft)+'">'+btn('send','发送','pill')+'</div><div class="callTools26">'+btn('reset26','恢复头像')+btn('end26','挂断','hang26')+btn('reply','让 TA 回应')+'</div></section>'
+ const lost=call.phase==='lost',dial=!call.start;
+ const again=btn('retry27',svg11('redo'),'repeat27','aria-label="'+(dial?'重新拨打':lost?'重新连接':'再说一次')+'"');
+ const title=dial?(lost?'暂时无法接通':'正在呼叫'):'●　视频通话　<time>'+duration26(call)+'</time>';
+ const line=dial?'<div class="ring27"><div>'+face(false)+'</div><b>'+n+'</b><small>'+title+'</small></div>':
+  '<header><div><b>'+n+'</b><small>'+title+'</small></div></header><div id="log" class="scroll">'+rows+'<small>'+(lost?'信号不稳，点下方箭头重连':call.job?'对方正在说话…':'')+'</small></div><div class="compose"><input id="draft" maxlength="5000" placeholder="说点什么…" value="'+esc(draft)+'">'+btn('send','发送','pill')+'</div>';
+ return '<section class="call26'+(dial?' dialing27':'')+(lost?' lost27':'')+'">'+tile(false)+(dial?'':tile(true))+line+'<div class="callTools26">'+(dial?'<span class="blank27"></span>':btn('reset26','恢复头像'))+btn('end26',dial?'取消':'挂断','hang26')+again+'</div></section>'
 }
 function pick26(ui,key){
  const {api,context,root,notify,render}=ui,session=api.session,call=session.call26,who=session.state.person;
@@ -1289,7 +1358,7 @@ function pick26(ui,key){
 }
 function end26(ui){
  const session=ui.api.session,call=session.call26;if(!call)return;
- delete session.call26;call.friend.log.push({receipt:true,text:'视频通话 · '+duration26(call),...markTime(ui.context())});ui.api.save()
+ delete session.call26;ui.draft=session.preCallDraft||'';delete session.preCallDraft;call.job?.abort();if(!call.start)return;call.friend.log.push({receipt:true,text:'视频通话 · '+duration26(call),...markTime(ui.context())});ui.api.save()
 }
 
 function mount(css){
@@ -1331,7 +1400,7 @@ function mount(css){
  else if(page==='add')html=addScreen(api.session,btn,esc,head,api.busy);
  else if(page==='chat'){
  if(id&&!p.hidden&&s.unread){s.unread=0;badge();api.save()}
- html=head('QQ',`<b>${s.solo?'独立 · ':''}${n}${s.person.world?" · "+esc(s.person.world):""}</b><small class="cut">${(api.chatBusy||radioLive.get(s.person)?.typingQQ?.())?'对方正在输入…':esc(listening13(s.person)?'♫ 一起听 · '+listening13(s.person).歌曲:presence(s.person))}</small>`,'<div class="line">'+btn('video26','<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="M15 10l7-4v12l-7-4z"/></svg>','','aria-label="视频通话"')+btn('details','•••')+'</div>')+`<div class="scroll" id="log">${s.log.length>limit?btn('more','查看更早消息','row link'):''}${!last?'<div class="stamp">长按或右键管理消息 · 上滑底部横条让对方回复</div>':''}${s.log.slice(-limit).map((m,j,a)=>`${!j||separate(m.plot,a[j-1].plot)?`<div class="stamp">${esc(stamp(m.plot))}</div>`:''}${m.recalled||m.receipt?bubble(m,s.log.length-a.length+j,s.log,btn,esc):`<div class="msg ${m.mine?'mine':''}">${btn(m.mine?'myCard':'theirCard',face(m.mine),'','aria-label="'+(m.mine?'我的资料':'好友资料')+'"')}${bubble(m,s.log.length-a.length+j,s.log,btn,esc)}</div>`}`).join('')}</div>${api.session.quoting&&s.log.includes(api.session.quoting)?`<div class="quote7"><span class="cut grow">引用 · ${esc(messageText(api.session.quoting))}</span>${btn('noQuote','×','','aria-label="取消引用"')}</div>`:''}<div class="compose"><input id="draft" maxlength="5000" placeholder="发消息…" value="${esc(draft)}">${btn('send','发送','pill','')}</div>${toolbar11(btn,api.chatBusy)}`;if(video)html=callView26(video,s,face,n,draft,esc,btn,api.chatBusy)}
+ html=head('QQ',`<b>${s.solo?'独立 · ':''}${n}${s.person.world?" · "+esc(s.person.world):""}</b><small class="cut">${(api.chatBusy||radioLive.get(s.person)?.typingQQ?.())?'对方正在输入…':esc(listening13(s.person)?'♫ 一起听 · '+listening13(s.person).歌曲:presence(s.person))}</small>`,btn('details','•••'))+`<div class="scroll" id="log">${s.log.length>limit?btn('more','查看更早消息','row link'):''}${!last?'<div class="stamp">长按或右键管理消息 · 上滑底部横条让对方回复</div>':''}${s.log.slice(-limit).map((m,j,a)=>`${!j||separate(m.plot,a[j-1].plot)?`<div class="stamp">${esc(stamp(m.plot))}</div>`:''}${m.recalled||m.receipt?bubble(m,s.log.length-a.length+j,s.log,btn,esc):`<div class="msg ${m.mine?'mine':''}">${btn(m.mine?'myCard':'theirCard',face(m.mine),'','aria-label="'+(m.mine?'我的资料':'好友资料')+'"')}${bubble(m,s.log.length-a.length+j,s.log,btn,esc)}</div>`}`).join('')}</div>${api.session.quoting&&s.log.includes(api.session.quoting)?`<div class="quote7"><span class="cut grow">引用 · ${esc(messageText(api.session.quoting))}</span>${btn('noQuote','×','','aria-label="取消引用"')}</div>`:''}<div class="compose"><input id="draft" maxlength="5000" placeholder="发消息…" value="${esc(draft)}">${btn('send','发送','pill','')}</div>${toolbar11(btn,api.chatBusy)}`;if(video)html=callView26(video,s,face,n,draft,esc,btn,api.chatBusy)}
  else if(page==='动态')html=feedPage(api.session,face,btn,esc,icon,date,time,nav);
  else if(page==='composePost')html=head('动态',api.session.stream==='日志'?'写日志':'发说说',btn('publish','发表','done'))+'<div class="scroll draftBox"><textarea id="post" rows="6" placeholder="分享新鲜事…">'+esc(api.session.text)+'</textarea>'+(api.session.pic?'<img class="postPic" src="'+esc(api.session.pic)+'">'+btn('dropPic','移除照片','row danger'):api.session.postImage?virtualPhoto('describePost',btn)+btn('describePost','编辑图片描述','row link')+btn('dropPic','移除图片','row danger'):btn('postPic',icon('photo')+'　真实照片','row link')+btn('describePost','✧　虚拟图片','row link'))+'</div>';
  else if(['提示词','book9','entry9','assign9','friend9'].includes(page))html=library9(page,api.session,context(),btn,head,esc);
@@ -1360,13 +1429,14 @@ function bind(ui){
  const {root,$,api,p,orb,bar,context,notify,render,reset,esc,apps,time,date}=ui;
  function guard(){if(api.sync()){reset();return false}return true} gestures(ui,guard);
  const messages=chatTools(ui,guard);
- function send(){const text=ui.draft.trim();if(!text)return;ui.draft='';if(!messages.send({text}))ui.draft=text;$('#draft')?.focus()}
+ function send(){const text=ui.draft.trim();if(!text)return;ui.draft='';if(!messages.send({text}))ui.draft=text;else if(api.session.call26)void api.video27();$('#draft')?.focus()}
  root.addEventListener('input',e=>{const t=e.target;if(t.id==='query'){for(const hit of root.querySelectorAll('.hit'))hit.hidden=!hit.textContent.toLowerCase().includes(t.value.toLowerCase())}if(t.dataset.pref&&guard()){api.session.state.person[t.dataset.pref]=t.checked;api.save();if(t.dataset.pref==='autoDownload')notify('已记录偏好，文件传输尚未开放')}if(t.id==='post')api.session.text=t.value;if(t.id==='signature'&&$('#autoBio'))$('#autoBio').checked=false;if(t.id==='draft')ui.draft=t.value;if(t.id==='mode')$('#custom').hidden=t.value==='st';if(t.id==='url')$('#key').value='';if(t.id==='search'){const q=t.value.trim().toLowerCase();api.session.state.people.forEach((f,i)=>{const item=$('#friend').querySelector('[data-go=person'+i+']');if(item)(item.closest('.qrow')||item).hidden=![f.name,f.note,f.world,...f.log.map(m=>m.text)].some(x=>x?.toLowerCase().includes(q))})}});
  for(const type of ['keydown','keyup','keypress'])root.addEventListener(type,e=>{e.stopPropagation();if(type==='keydown'&&!e.isComposing&&e.key==='Enter'&&e.target.id==='draft'&&guard()){e.preventDefault();send()}});
  root.addEventListener('click',async e=>{const k=e.target.closest('[data-go]')?.dataset.go;if(!k||!guard())return;const {state:s,id}=api.session;
  if(k==='video26'&&s.person&&ui.page==='chat'){
-  api.session.call26={friend:s.person,start:Date.now(),from:s.log.length};ui.voice=false;api.session.quoting=null;render();return
+  api.session.preCallDraft=ui.draft;ui.draft='';ui.voice=false;api.session.quoting=null;return api.dial27()
  }
+ if(k==='retry27'||k==='redo')return api.retry27()
  if(k==='end26'){end26(ui);render();return}
  if(k==='reset26'&&api.session.call26){delete s.videoSelf26;delete s.person.videoOther26;api.save();render();return}
  if(['wall26','self26','other26'].includes(k)||k.startsWith('icon26'))return pick26(ui,k);
@@ -1396,7 +1466,7 @@ function bind(ui){
  else if(k.startsWith('undo')){const i=Number(k.slice(4)),f=s.removed[i];if(s.people.some(x=>identity(x)===identity(f)))return notify('请先区分同名好友的世界');s.people.push(...s.removed.splice(i,1));ui.page='联系人'}
  else{const items=k==='import'?[...root.querySelectorAll('.pick:checked')].map(el=>session.candidates[+el.value]):[{name:$('#who').value.trim(),world:$('#world').value.trim(),manual:$('#persona').value.trim()}];if(!items.length||!items[0].name)return notify('请选择好友或填写姓名');if(!addPeople(s,items))return notify('已有同名好友，可填写不同世界');session.candidates=[];ui.page='联系人'}
  api.save();render();return}
- if(k==='send')return send();if(k==='reply'||k==='redo')return api.reply(k==='redo');if(k==='cancel')return api.cancel();
+ if(k==='send')return send();if(k==='reply')return api.reply();if(k==='cancel')return api.cancel();
 
  if(k==='more'){const old=$('#log').scrollHeight;ui.more();render();$('#log').scrollTop=$('#log').scrollHeight-old;return}
 
@@ -1415,7 +1485,7 @@ function bind(ui){
  Object.assign(s,{vision:$('#vision').checked,pace:$('#pace').value,paceError:false,server:mode==='custom'?api.url:undefined,mode,model,depth:+$('#depth').value,style:$('#style').value,dark:$('#dark').checked,large:$('#large').checked,wall:+$('#wall').value});const solo=$('#solo9').checked;if(solo!==s.solo){if(!api.switchLine(solo))return notify('请等待当前生成结束');ui.reset();notify(solo?'已切换到独立线':'已回到正文线');return}api.pauseAuto();api.schedule();api.save();notify('已应用到当前对话');ui.page='home'}
 
  else ui.page=k;render()});
- let y=null;bar.onpointerdown=e=>{y=e.clientY;bar.setPointerCapture(e.pointerId)};bar.onpointermove=e=>{if(y!==null)$('#bar i').style.transform=`translateY(-${Math.min(10,Math.max(0,(y-e.clientY)/4))}px)`};bar.onpointercancel=()=>{y=null;$('#bar i').style.transform=''};bar.onpointerup=e=>{const swipe=y!==null&&y-e.clientY>32;bar.onpointercancel();if(!guard())return;if(swipe&&ui.page==='chat'){if(!api.session.chosen)api.reply()}else if(swipe&&ui.page==='音乐'&&$('.room16'))ui.radio.action('mu:retry16');else if(!swipe){if(ui.page==='home')$('.island').click();else{end26(ui);ui.page='home';render()}}};
+ let y=null;bar.onpointerdown=e=>{y=e.clientY;bar.setPointerCapture(e.pointerId)};bar.onpointermove=e=>{if(y!==null)$('#bar i').style.transform=`translateY(-${Math.min(10,Math.max(0,(y-e.clientY)/4))}px)`};bar.onpointercancel=()=>{y=null;$('#bar i').style.transform=''};bar.onpointerup=e=>{const swipe=y!==null&&y-e.clientY>32;bar.onpointercancel();if(!guard())return;if(swipe&&ui.page==='chat'){if(!api.session.call26&&!api.session.chosen)api.reply()}else if(swipe&&ui.page==='音乐'&&$('.room16'))ui.radio.action('mu:retry16');else if(!swipe){if(ui.page==='home')$('.island').click();else{end26(ui);ui.page='home';render()}}};
  function drag(handle,node){let start,moved=false;handle.onpointerdown=e=>{moved=false;if(e.target.closest('.island')||node===p&&p.hasAttribute('data-small')){start=null;return}const r=node.getBoundingClientRect();start=[e.clientX,e.clientY,r.left,r.top];moved=false;handle.setPointerCapture(e.pointerId)};handle.onpointermove=e=>{if(!start)return;const [x,y,l,t]=start,dx=e.clientX-x,dy=e.clientY-y;if(Math.abs(dx)+Math.abs(dy)<5&&!moved)return;moved=true;Object.assign(node.style,{transform:'none',left:Math.max(0,Math.min(innerWidth-node.offsetWidth,l+dx))+'px',top:Math.max(0,Math.min(innerHeight-node.offsetHeight,t+dy))+'px'})};handle.onpointerup=handle.onpointercancel=()=>start=null;handle.addEventListener('click',e=>{if(moved){e.stopPropagation();moved=false}},true)}
 
  const host=root.host,vv=window.visualViewport;
@@ -1516,7 +1586,7 @@ function interactionOptions(s,row){
 const previousSocial="聊天内容结束后单独追加一行 <qq>{\"status\":\"当前在线状态\",\"bio\":\"新个签\",\"post\":\"公开说说\"}</qq>。按角色本人当下活动更新简短状态，例如在线、忙碌、听歌中。仅在有明确动机时更换签名或发原创公开说说，未变化的字段省略。不得公开私聊内容、隐私或旁白，不重复之前说说。";
 const defaults={
   comments:'当角色或 {{user}} 发布说说时，所有好友都会看到，可以根据人物设定自由选择是否评论、即时或之后再评论。每轮都可视情况生成评论。例如，很爱 {{user}} 的角色通常会秒评论，关系一般的角色则不一定。可以多人回应，也可以无人留言。允许接话，避免重复。只用本人知道的信息，不公开私聊。',
-  video:'你正在和 {{user}} 进行 QQ 视频通话。用符合 {{char}} 的口吻自然交谈，可以描述镜头里的表情、动作和停顿。根据对方说的话回应，不猜测未提供的现实画面。不要把通话写成正在打字。',
+  video:'你正在和 {{user}} 进行 QQ 视频通话。用符合 {{char}} 的口吻自然交谈，接通后由你先开口，之后直接接对方的话，可以描述镜头里的表情、动作和停顿。根据对方说的话回应，不猜测未提供的现实画面。不要把通话写成正在打字。',
   avatar:'当 {{user}} 送来照片并请你换头像时，根据性格决定是否接受。接受就选择对方指定的那张，未指明且有歧义时先问清楚。没有被请求时不换。',
   music:'一起听时用符合人设和关系的语气聊天，直接发一至三句，不写旁白。可以聊音乐以外的事。确实喜欢正在播放的歌曲时可以收藏。不要编造歌词。',
   musicAuto:'结合刚才聊到的话和歌词自然开口，不要每次都点评歌曲、问问题或催对方回复。想安静陪伴时可以不发言。',
@@ -2105,11 +2175,11 @@ const art11={
  redo:'M4 10a8 8 0 1 1 2 8M4 4v6h6',
  reply:'M4 5h16v12H9l-5 4ZM8 11h.3M12 11h.3M16 11h.3',
  packet:'M5 5q0-3 3-3h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3ZM5 7q7 6 14 0M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
- cancel:'M5 5l14 14M19 5 5 19',heart:'M12 21 3 12C-2 4 8 0 12 7c4-7 14-3 9 5Z'
+ video26:'M2 7q0-2 2-2h9q2 0 2 2v10q0 2-2 2H4q-2 0-2-2ZM15 10l7-4v12l-7-4Z',cancel:'M5 5l14 14M19 5 5 19',heart:'M12 21 3 12C-2 4 8 0 12 7c4-7 14-3 9 5Z'
 };
 function svg11(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+art11[k]+'"/></svg>'}
 function toolbar11(btn,busy){
- const items={voice:'模拟语音',photo:'照片',camera:'拍照',[busy?'cancel':'reply']:busy?'取消':'让 TA 回复',face:'表情包',more11:'更多'};
+ const items={voice:'模拟语音',photo:'照片',camera:'拍照',video26:'视频通话',redo:'再说一次',[busy?'cancel':'reply']:busy?'取消':'对话',face:'表情包',more11:'更多'};
  return '<div class="tools">'+Object.entries(items).map(([k,n])=>btn(k,svg11(k),'','aria-label="'+n+'" title="'+n+'" '+'')).join('')+'</div>'
 }
 
@@ -2149,7 +2219,7 @@ function chatTools(ui,guard){
   mic.onclick=e=>{if(e.detail===0&&box.isConnected)submit()}
  }
  function more11(){
-  const items={packet:'红包',photo:'照片',camera:'拍照',face:'表情包',voice:'模拟语音',redo:'重试回复',reply:'让 TA 回复'};
+  const items={packet:'红包',photo:'照片',camera:'拍照',face:'表情包',voice:'模拟语音'};
   dock11('more11','<div class="extras11">'+Object.entries(items).map(([key,label])=>'<button data-do="'+key+'">'+svg11(key)+label+'</button>').join('')+'</div>','',(k,q,close)=>{
    close();if(k==='packet')packet();else if(k==='voice')voice11();else if(k==='face')stickers();else if(k==='photo'||k==='camera')gallery(false,k==='camera');else api.reply(k==='redo')
   })
@@ -2161,7 +2231,7 @@ function chatTools(ui,guard){
   if(!guard()||ui.page!=='chat')return false;
   const f=state().person,q=api.session.quoting;
   if(q&&f.log.includes(q)&&!q.recalled){q.mid??=crypto.randomUUID?.()||String(Date.now())+Math.random();data.ref=q.mid}
-  if($('.voice11')&&!data.pic&&!data.money)data.voice=true;api.session.quoting=null;f.log.push({...data,mine:true,...(api.session.call26?.friend===f?{video26:true}:{}),...(api.chatBusy?{pending25:true}:{}),...markTime(context())});save();return true
+  if($('.voice11')&&!data.pic&&!data.money)data.voice=true;api.session.quoting=null;f.log.push({...data,mine:true,...(api.session.call26?.friend===f?{video26:true}:{}),...(api.chatBusy&&!api.session.call26?{pending25:true}:{}),...markTime(context())});save();return true
  }
  function edit(m){
   const voice=!m,field=m?.pic?'图片说明':voice?'语音内容':'消息内容';
@@ -2413,6 +2483,18 @@ const theme = `
 #phone .call26 .compose,.callTools26{position:relative;background:none;color:white;border:none;display:flex;align-items:center;justify-content:space-evenly;padding:8px 12px}
 #phone .call26 #draft{background:#ffffff32;color:white;border:0;border-radius:22px}
 .callTools26 button{font-size:13px;color:white}.callTools26 .hang26{background:#ed445a;padding:13px 24px;border-radius:40px}
+.callTools26 .repeat27,.blank27,.callTools26 button:first-child{width:68px;display:grid;place-items:center;min-height:44px}
+.callTools26 .repeat27 svg{height:23px;width:23px}
+.call26.dialing27 .stage26{filter:blur(18px) brightness(.53);transform:scale(1.18);pointer-events:none}
+.ring27{position:absolute;inset:0 0 12%;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.ring27>div{position:relative;margin:0 0 32px;border:2px solid #fff9;border-radius:50%;background:#736376}
+.ring27>div .face{display:grid;place-items:center;width:29cqw;height:29cqw;object-fit:cover;border-radius:50%;font-size:36px}
+.ring27 b{font-size:21px}.ring27 small{opacity:.85;font-size:14px}
+.dialing27:not(.lost27) .ring27>div:before,.dialing27:not(.lost27) .ring27>div:after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px solid #fffd;animation:wave27 2.2s infinite ease-out}
+.dialing27:not(.lost27) .ring27>div:after{animation-delay:-1.1s}
+@keyframes wave27{from{opacity:.8;transform:scale(1)}to{opacity:0;transform:scale(1.8)}}
+@media(prefers-reduced-motion:reduce){.ring27>div:after,.ring27>div:before{animation:none!important}}
+
 .look26 .preview26{background:var(--wall);height:170px;border-radius:18px;display:grid;place-items:center}
 .preview26 button{border:1px solid #fff6;padding:9px 16px;border-radius:24px;color:white;background:#16152a77;backdrop-filter:blur(8px)}
 #phone .look26 .icon{width:38px;height:38px;border-radius:10px;margin-right:10px;overflow:hidden;display:inline-grid;place-items:center}
@@ -2563,7 +2645,7 @@ mount(theme+radioCSS+`
 .hide11{display:none}#phone[data-small]{width:min(354px,84%,max(282px,calc(var(--vh11) * .46)));min-width:0;height:min(718px,91%,174vw);border-width:4px;border-radius:31px;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important}
 #phone[data-small] .hide11{display:grid;place-items:center;position:absolute;right:12px;bottom:1px;width:42px;height:28px;font:600 22px/1 Arial;z-index:4}
 #phone[data-small] #status{height:36px;touch-action:manipulation}#phone[data-small] #bar{height:30px}#phone[data-small] :is(input,textarea){font-size:max(16px,1em)}
-#phone .tools{padding:6px 11px;justify-content:space-between;gap:0;flex:none}#phone .tools button{width:14%;height:36px;display:grid;place-items:center;color:var(--ink)}#phone .tools .on11{color:#00a6ff}.tools .on11[data-go=more11] svg{transform:rotate(45deg)}.tools svg{width:25px;height:25px}
+#phone .tools{padding:6px 11px;justify-content:space-between;gap:0;flex:none}#phone .tools button{width:12.5%;height:36px;display:grid;place-items:center;color:var(--ink)}#phone .tools .on11{color:#00a6ff}.tools .on11[data-go=more11] svg{transform:rotate(45deg)}.tools svg{width:25px;height:25px}
 .dock11{display:flex;flex-direction:column;flex:0 1 clamp(142px,calc(var(--vh11)*.315),264px);min-height:82px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--paper) 65%,var(--bg));overflow:hidden;animation:show11 .16s ease-out}
 @keyframes show11{from{opacity:.4;transform:translateY(6px)}}
 .inside11{overflow:auto;overscroll-behavior:contain;padding:12px;flex:1;min-height:0}.foot11{flex:none;display:flex;align-items:center;justify-content:space-around;border-top:1px solid var(--line);padding:3px 6px 0;background:var(--paper)}.foot11 button{height:35px;font-size:14px;min-width:40px}.foot11 .active11,.foot11 [data-do=ok]{color:#009cff;background:#098aff0e;border-radius:12px}.foot11 [data-do=ok]{padding:0 14px;font-weight:600}
