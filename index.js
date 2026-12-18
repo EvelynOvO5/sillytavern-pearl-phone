@@ -464,7 +464,16 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
    update('storage35');return true
   }
  });
- function sync(force=false,fromStore=false){const c=context(),id=identify(c),solo=!!c.sealSolo;if(!force&&current?.id===id&&current.solo===solo&&current.integrity===c.chatMetadata?.integrity)return false;
+ let boundMeta;
+ function sync(force=false,fromStore=false){
+  let c=context();const id=identify(c),sameChat=current?.id===id&&current?.integrity===c.chatMetadata?.integrity;
+  if(store&&id&&sameChat&&boundMeta&&boundMeta!==c.chatMetadata&&!fromStore){
+   // SillyTavern can replace the metadata object while reloading the same chat.
+   for(const key of [slot,soloSlot,'sealLine9'])if(boundMeta[key]?.id===id)c.chatMetadata[key]=boundMeta[key];
+   c=context()
+  }
+  boundMeta=c.chatMetadata;
+  const solo=!!c.sealSolo;if(!force&&sameChat&&current.solo===solo)return false;
  pauseAuto();stop24();task?.abort();task=null;const data=c.chatMetadata?.[solo?soloSlot:slot];current={id,solo,card:c.characters?.[c.characterId],me:c.name1||'我',state:id&&data?.id===id?photoState(structuredClone(data),true):{id,log:[],posts:[],depth:4,mode:'st',wall:0}};current.state.solo=solo;current.integrity=c.chatMetadata?.integrity;initPeople(current);migrate9(c,current);if(!fromStore)store?.enter(id,c.chatMetadata);return true}
  function save(){const session=current,c=context();if(!session.id||identify(c)!==session.id)throw Error('请先打开单角色对话');if(session.integrity!==c.chatMetadata?.integrity||session.solo!==!!c.sealSolo)throw Error("手机线路已变化");c.chatMetadata[session.solo?soloSlot:slot]=structuredClone(photoState(session.state));
  if(store)return store.save(session.id,c.chatMetadata);
@@ -878,6 +887,7 @@ function options9(value,inherit=false){
 function initPeople(session){
  const s=session.state,keys=['log','unread','other','note'];
  if(!s.people){s.people=[];if(s.log?.length||s.note||s.other)s.people.push({name:session.card?.name||'原好友',world:'',profile:'',...Object.fromEntries(keys.map(k=>[k,s[k]]))});s.active=0}
+ if(session.solo)for(const f of s.people)for(const m of f.log||[])if(!m.plot&&Number.isFinite(m.time)&&m.time>1000000000000)m.plot=deviceClock35(new Date(m.time));
  session.candidates=[];session.scanning=false;session.drafts=new Map();for(const f of [...s.people,...(s.removed||[])])delete f.profile;
  Object.defineProperty(s,'person',{get:()=>s.people[s.active]});
  for(const key of keys){delete s[key];Object.defineProperty(s,key,{get:()=>s.person?.[key]??(key==='log'?[]:undefined),set:v=>{if(s.person)s.person[key]=v}})}
@@ -1978,6 +1988,7 @@ function bind(ui){
  window.addEventListener('resize',fit11);window.addEventListener('pageshow',fit11);
  drag(orb,orb);drag($('#status'),p);window.addEventListener('resize',()=>{for(const node of [p,orb])for(const key of ['top','left','transform'])node.style.removeProperty(key)});
  const c=context();if(c.eventTypes.MESSAGE_RECEIVED)c.eventSource.on(c.eventTypes.MESSAGE_RECEIVED,()=>{if(!guard()||!api.session.id)return;if(plotStatus(context(),api.session.state)){api.save();if(['cardView','chat','联系人','QQ'].includes(ui.page)&&!root.activeElement?.matches('input,textarea'))render()}});c.eventSource.on(c.eventTypes.CHAT_CHANGED,()=>{api.sync(true);reset()});setInterval(()=>{if(!guard())return;if(!p.hidden){const clock=time();$('#status span').textContent=clock;if($('#clock')){$('#clock').textContent=clock;$('#plotDate').textContent=date()}}},1500)
+ setInterval(()=>{if(!document.hidden&&!p.hidden&&api.session.id&&!api.busy&&!api.session.call26&&!$('.sheet7')&&!ui.draft)api.store?.pull()},30000);
  setInterval(()=>{if(guard()&&!api.session.chosen)api.tick().catch(()=>notify('本轮主动互动未完成'))},10000);
  setInterval(()=>{const el=$('.call26 time');if(el&&api.session.call26)el.textContent=duration26(api.session.call26)},1000);
 }
@@ -2077,8 +2088,9 @@ const defaults={
 
 // Story stamps are independent of insertion order. Never infer dates from the device.
 const clockMemo=new WeakMap();
+function deviceClock35(now){return {day:pad(now.getMonth()+1)+'/'+pad(now.getDate()),year:String(now.getFullYear()),weekday:['周日','周一','周二','周三','周四','周五','周六'][now.getDay()],clock:pad(now.getHours())+':'+pad(now.getMinutes())}}
 function storyClock(c){
- if(c.sealSolo){const now=new Date();return {day:pad(now.getMonth()+1)+'/'+pad(now.getDate()),year:String(now.getFullYear()),weekday:['周日','周一','周二','周三','周四','周五','周六'][now.getDay()],clock:pad(now.getHours())+':'+pad(now.getMinutes())}}
+ if(c.sealSolo)return deviceClock35(new Date());
  const cached=clockMemo.get(c.chat);
  if(cached&&cached.size===c.chat.length&&cached.rows.every(([i,v,system])=>c.chat[i]?.mes===v&&c.chat[i]?.is_system===system))return cached.value;
  const rows=[];
@@ -2390,7 +2402,8 @@ function transfer10(ui,kind,importing,done){
      ensure10(!m?.video26&&typeof m?.text==='string'&&Number.isFinite(m.time)&&(!m.art32||photo32(m.art32)),'仅支持恢复文字和本机照片');
      if([...f.log,...msgs].some(x=>x.time===m.time&&x.text===m.text))continue;
      const clean={time:m.time,text:m.text};
-     for(const k of ['mine','imagined','plot','art32'])if(['boolean','string','number'].includes(typeof m[k]))clean[k]=m[k];
+     if(m.plot&&typeof m.plot==='object')clean.plot=Object.fromEntries(['day','clock','year','weekday'].filter(k=>typeof m.plot[k]==='string'&&!/[<>"'&]/.test(m.plot[k])).map(k=>[k,m.plot[k].slice(0,16)]));
+     for(const k of ['mine','imagined','art32'])if(['boolean','string','number'].includes(typeof m[k]))clean[k]=m[k];
      msgs.push(clean)
     }
     ensure10(photos.length+msgs.length>0,'这些记录已存在');
