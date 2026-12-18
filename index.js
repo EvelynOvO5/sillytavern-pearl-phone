@@ -62,6 +62,51 @@ function musicText18(raw,automatic){
 function photo32(src){return typeof src==='string'&&/^\/user\/images\/Sealphone\/sp_[a-z0-9_]+\.png$/.test(src)?src:''}
 function mode32(s){return ['ask','auto'].includes(s.nai32?.mode)?s.nai32.mode:'off'}
 function offer32(s,c){return mode32(s)==='off'?'':socialSettings(c).offer32??defaults.offer32}
+function endpoint33(value){
+ const url=new URL(value);
+ if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error('请填写 HTTPS 中转地址，不要带密钥或查询参数');
+ url.pathname=url.pathname.replace(/\/+$/,'').replace(/\/ai\/generate-image$/,'')+'/ai/generate-image';
+ return url.href
+}
+function token33(url){
+ const key='sealphone:relay:'+endpoint33(url);
+ return sessionStorage.getItem(key)||localStorage.getItem(key)||''
+}
+async function relay33(url,p,signal){
+ const endpoint=endpoint33(url),token=token33(endpoint);
+ if(!token)throw Error('请在本设备相册设置中填写中转密钥');
+ const {model,prompt,negative_prompt,width,height,steps,scale,seed,sampler,scheduler}=p;
+ const parameters={params_version:3,prefer_brownian:true,negative_prompt,width,height,steps,scale,seed,sampler,noise_schedule:scheduler,n_samples:1,ucPreset:0,qualityToggle:false,add_original_image:false,deliberate_euler_ancestral_bug:false,dynamic_thresholding:false,legacy:false,legacy_v3_extend:false,sm:false,sm_dyn:false,uncond_scale:1,use_coords:false,characterPrompts:[],reference_image_multiple:[],reference_information_extracted_multiple:[],reference_strength_multiple:[]};
+ if(model.startsWith('nai-diffusion-4')){
+  parameters.v4_prompt={caption:{base_caption:prompt,char_captions:[]},use_coords:false,use_order:true};
+  parameters.v4_negative_prompt={caption:{base_caption:negative_prompt,char_captions:[]}}
+ }
+ const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal,body:JSON.stringify({action:'generate',input:prompt,model,parameters})}).catch(()=>{throw Error('中转连接失败，请检查网址、网络或跨域设置')});
+ if(!r.ok)throw Error('NAI 中转 '+r.status+' · '+({401:'请检查中转密钥',403:'访问被拒绝',402:'请检查余额',404:'请检查接口地址',429:'请求过于频繁',502:'中转上游异常'}[r.status]||'请检查中转服务和模型参数'));
+ const cap=32000000;
+ if(+r.headers.get('content-length')>cap)throw Error('中转图片过大');
+ const bytes=new Uint8Array(await r.arrayBuffer());
+ if(bytes.length>cap)throw Error('中转图片过大');
+ if(bytes[0]===80&&bytes[1]===75){
+  if(!window.JSZip)await import('/lib/jszip.min.js');
+  const zip=await window.JSZip.loadAsync(bytes),image=zip.file(/\.png$/i)[0];
+  if(!image)throw Error('中转压缩包缺少 PNG 图片');
+  if(image._data.uncompressedSize>24000000)throw Error('中转图片过大');
+  return image.async('base64')
+ }
+ if(bytes[0]===137&&bytes[1]===80){
+  let binary='';
+  for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+  return btoa(binary)
+ }
+ let data=new TextDecoder().decode(bytes).trim();
+ if(data.startsWith('{')){
+  const j=JSON.parse(data);
+  data=j.data?.[0]?.b64_json||j.images?.[0]||j.image||j.base64
+ }
+ return typeof data==='string'?data.replace(/^data:image\/png;base64,/i,''):''
+}
+
 function studio32(ui){
  const {api,context,esc:E,notify,$,render}=ui;
  const models=['nai-diffusion-4-5-full','nai-diffusion-4-5-curated','nai-diffusion-4-full','nai-diffusion-3'];
@@ -88,21 +133,39 @@ function studio32(ui){
   try{keys=await import('/scripts/secrets.js')}catch{return notify('无法读取酒馆密钥管理器')}
   if(!active(a))return;
   const exists=()=>{const state=keys.secret_state[keys.SECRET_KEYS.NOVEL];return Array.isArray(state)?state.length>0:!!state};
-  popup(ui,'NovelAI 文生图',wrap(
+  const box=popup(ui,'NovelAI 文生图',wrap(
    select('mode32','角色配图 · 当前线路',[['off','关闭 · 保留虚拟图'],['ask','点开后确认生成'],['auto','自动生成 · 可能扣费']],v.mode)+
-   '<small>QQ 照片与说说配图先由聊天模型写提示词。自动模式会直接调用 NovelAI，可能消耗 Anlas 和聊天额度。仅画面提示词、画师串与参数发送到 NovelAI。</small>'+
-   '<label>酒馆 NovelAI 密钥 · '+(exists()?'已配置':'未配置')+'<input type="password" autocomplete="new-password" id="token32" placeholder="留空沿用酒馆密钥"></label><small>填写并保存会更新酒馆共用的 NovelAI 密钥。请只在本机或 HTTPS 页面输入。</small>'+
+   '<small>聊天模型编写提示词，所选服务接收提示词、画师串与参数。自动配图可能扣费。</small>'+
+   select('route32','连接方式',[['official','NovelAI 官方 · 酒馆'],['relay','NovelAI 中转 · 浏览器直连']],v.relay?'relay':'official')+
+   '<div id="relayBox33"><label>中转网址<input id="host32" type="url" autocomplete="off" placeholder="https://你的中转站" value="'+E(v.relay||'')+'"></label><small>自动补齐 /ai/generate-image。仅使用可信的 HTTPS 中转站。</small>'+
+   '<label>中转密钥 <span id="saved33"></span><input type="password" autocomplete="new-password" id="relayKey32" placeholder="填写中转 Key，已配置可留空"></label>'+
+   '<label><input type="checkbox" id="remember33" style="width:auto"> 在本浏览器记住中转密钥</label><small>默认仅本标签页有效。勾选后以明文保存在当前站点，其他酒馆脚本也能读取。手机需单独填写，请使用可信网络。不会调用官方密钥。</small>'+button('forget33','清除本机中转密钥')+'</div><div id="officialBox33">'+
+   '<label>酒馆 NovelAI 密钥 · '+(exists()?'已配置':'未配置')+'<input type="password" autocomplete="new-password" id="token32" placeholder="留空沿用酒馆密钥"></label><small>填写并保存会更新酒馆共用的 NovelAI 密钥。请只在本机或 HTTPS 页面输入。</small></div>'+
    select('model32','模型',models,v.model)+select('size32','画幅',sizes,v.size)+
    '<div class="pair32"><label>步数 1–28<input type="number" id="steps32" min="1" max="28" value="'+E(v.steps)+'"></label><label>引导 1–10<input type="number" step=".5" id="scale32" min="1" max="10" value="'+E(v.scale)+'"></label></div>'+
    field('neg32','默认负面提示词',v.negative,2)+styles(v,v.artist)+
    '<small>选中的画师串用于之后的新图。原图保存在本机酒馆，手机存档仅含路径和参数。</small>'),'保存',async(k,q,close)=>{
+    if(k==='forget33'){
+     try{
+      const name='sealphone:relay:'+endpoint33(q('#host32').value.trim());
+      sessionStorage.removeItem(name);localStorage.removeItem(name);refresh33();q('.err32').textContent='已清除当前站点的中转密钥'
+     }catch{q('.err32').textContent='请检查中转地址和浏览器存储权限'}
+     return
+    }
     if(handleStyle(k,q,v,s))return;
     if(k!=='ok')return;
-    const val=id=>q('#'+id+'32').value.trim(),mode=val('mode'),steps=+val('steps'),scale=+val('scale'),key=val('token');
+    const val=id=>q('#'+id+'32').value.trim(),mode=val('mode'),steps=+val('steps'),scale=+val('scale'),useRelay=val('route')==='relay',key=useRelay?'':val('token');
+    let relay='',credential='';
+    const remember=q('#remember33').checked;
+    if(useRelay){
+     try{relay=endpoint33(val('host'));credential=val('relayKey').replace(/^Bearer\s+/i,'')||token33(relay)}
+     catch{return q('.err32').textContent='请填写有效的 HTTPS 中转网址，不含密钥和查询参数'}
+     if(mode!=='off'&&!credential)return q('.err32').textContent='请填写中转密钥'
+    }
     const err=t=>q('.err32').textContent=t;
     if(!Number.isInteger(steps)||steps<1||steps>28||scale<1||scale>10)return err('请检查步数和引导值');
     if(key&&!window.isSecureContext&&!['localhost','127.0.0.1'].includes(location.hostname))return err('请在电脑本机或 HTTPS 页面保存密钥');
-    if(mode!=='off'&&!key&&!exists())return err('请先配置 NovelAI 密钥');
+    if(!useRelay&&mode!=='off'&&!key&&!exists())return err('请先配置 NovelAI 密钥');
     const commit=async()=>{
      if(!active(a))return;
      if(key){
@@ -110,12 +173,31 @@ function studio32(ui){
       if(!id)return notify('密钥保存失败');
       if(!active(a))return
      }
-     s.nai32={mode,steps,scale,model:val('model'),size:val('size'),negative:val('neg'),artist:val('artist'),styles:v.styles};
+     if(relay&&credential){
+      const name='sealphone:relay:'+relay;
+      try{(remember?localStorage:sessionStorage).setItem(name,credential);(remember?sessionStorage:localStorage).removeItem(name)}
+      catch{return notify('浏览器无法保存中转密钥')}
+     }
+     s.nai32={mode,relay,steps,scale,model:val('model'),size:val('size'),negative:val('neg'),artist:val('artist'),styles:v.styles};
      close();api.save();repaint();notify('文生图设置已保存')
     };
-    if(mode==='auto'&&v.mode!=='auto')return confirm7(ui,'开启自动配图？','角色发照片或说说配图时将自动请求聊天模型和 NovelAI，每张都可能产生费用。','开启自动配图',()=>commit().catch(()=>notify('保存失败')));
+    if(mode==='auto'&&(v.mode!=='auto'||relay!==(v.relay||'')))return confirm7(ui,'开启自动配图？','角色发照片或说说配图时将自动请求聊天模型和所选绘图服务，每张都可能产生费用。','开启自动配图',()=>commit().catch(()=>notify('保存失败')));
     await commit()
-   })
+   });
+  const get=id=>box.querySelector('#'+id);
+  function refresh33(){
+   const on=get('route32').value==='relay';
+   get('relayBox33').style.display=on?'':'none';get('officialBox33').style.display=on?'none':'';
+   get('relayKey32').value='';get('token32').value='';
+   get('remember33').checked=false;get('saved33').textContent='· 未配置';
+   if(on)try{
+    const url=endpoint33(get('host32').value.trim());
+    if(token33(url))get('saved33').textContent='· 本机已配置';
+    get('remember33').checked=!!localStorage.getItem('sealphone:relay:'+url)
+   }catch{}
+  }
+  get('route32').onchange=get('host32').oninput=refresh33;
+  refresh33()
  }
  function styles(v,artist){
   return select('style32','画师串', [['','无 / 自定义'],...v.styles.map(x=>[x.tags,x.name])],artist)+field('artist32','画师标签',artist,2)+
@@ -197,22 +279,27 @@ function studio32(ui){
  function enqueue(a,m,v,desc,prompt,automatic=false){
   if((m&&pending.has(m))||jobs>=4)return Promise.reject(Error('照片处理中，请稍后再试'));
   if(m)pending.add(m);jobs++;
-  const valid=()=>active(a,m)&&mode32(a.state)!=='off'&&(!automatic||mode32(a.state)==='auto');
+  const valid=()=>active(a,m)&&(a.state.nai32?.relay||'')===(v.relay||'')&&mode32(a.state)!=='off'&&(!automatic||mode32(a.state)==='auto');
   const run=async()=>{
    try{
     if(!valid())throw Error('当前任务已取消');
+    if(v.relay&&!token33(v.relay))throw Error('请在本设备相册设置中填写中转密钥');
     if(!prompt)prompt=await write(a,m,desc);
     if(!valid())throw Error('当前任务已取消');
     const {model,size,steps,scale,negative,artist}=v;
     if(!models.includes(model)||!sizes.includes(size)||!(steps>=1&&steps<=28&&scale>=1&&scale<=10))throw Error('请检查文生图设置');
     const [width,height]=size.split('×').map(Number),seed=Math.floor(Math.random()*4294967295);
     const params={model,prompt:[artist,prompt].filter(Boolean).join(', '),negative_prompt:negative,width,height,steps,scale,seed,sampler:'k_euler_ancestral',scheduler:'karras',upscale_ratio:1};
-    const src=await timed(a,'相册 · NovelAI',async signal=>{
+    const src=await timed(a,v.relay?'相册 · NAI 中转':'相册 · NovelAI',async signal=>{
      const {saveBase64AsFile}=await import('/scripts/utils.js');
      if(!valid()||signal.aborted)throw Error('当前任务已取消');
+     let data;
+     if(v.relay)data=await relay33(v.relay,params,signal);
+     else{
      const r=await fetch('/api/novelai/generate-image',{method:'POST',headers:context().getRequestHeaders(),signal,body:JSON.stringify(params)});
      if(!r.ok)throw Error('NovelAI '+r.status+' · 检查密钥、额度或酒馆日志');
-     const data=(await r.text()).trim();
+     data=(await r.text()).trim();
+     }
      if(!data.startsWith('iVBORw0KGgo')||data.length>32000000)throw Error('未收到有效 PNG 图片');
      if(!valid()||signal.aborted)throw Error('当前任务已取消');
      const path=await saveBase64AsFile(data,'Sealphone','sp_'+Date.now()+'_'+seed,'png').catch(()=>null);
