@@ -1644,7 +1644,7 @@ function mount(css){
  if(page==='动态'&&!p.hidden&&s.socialDot){s.socialDot=false;api.save()}badge();p.className=(s.dark?'dark ':'')+(page==='home'?'home':'');p.style.setProperty('--wall',walls[s.wall]);p.style.setProperty('--size',(s.large?19:16)+'px');$('#status span').textContent=time();const look=appearance26(context()),wall=local26(look.wall);
  if(wall)p.style.setProperty('--wall','url("'+wall+'") center / cover no-repeat');
  const video=page==='chat'&&api.session.call26?.friend===s.person&&s.person?api.session.call26:null;p.classList.toggle('onCall26',!!video);
- const app=k=>btn(k,`<div class="icon" style="background:${apps[k][0]}">${local26(look[k])?'<img class="official" alt="" src="'+look[k]+'">':apps[k][1]}${k==='QQ'?unread:''}</div>${['QQ','设置','Instagram','邮件','外观','提示词'].includes(k)?k:''}`,'app',`aria-label="${k}"`);
+ const app=k=>btn(k,`<div class="icon" style="background:${apps[k][0]}">${local26(look[k])?'<img class="official" alt="" src="'+look[k]+'">':apps[k][1]}${k==='QQ'?unread:''}</div>${['QQ','设置','Instagram','邮件','外观','提示词','相册'].includes(k)?k:''}`,'app',`aria-label="${k}"`);
  const head=(back,title,right='')=>`<header>${btn(back,icon('back'),'','aria-label="返回"')}<div class="grow center cut">${title}</div>${right||'<span style="width:35px"></span>'}</header>`;
  const tabs=['QQ','联系人','动态','我'],nav=`<nav>${tabs.map((k,i)=>btn(k,icon(i?k:'消息')+(i?k:'消息'),(page===k?'active':'muted')+(k==='动态'&&s.socialDot?' hasDot':''))).join('')}</nav>`;
 
