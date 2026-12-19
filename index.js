@@ -2357,12 +2357,117 @@ function end26(ui){
  delete session.call26;ui.draft=session.preCallDraft||'';delete session.preCallDraft;call.job?.abort();if(!call.start)return;call.friend.log.push({receipt:true,text:'视频通话 · '+duration26(call),...markTime(ui.context())});ui.api.save()
 }
 
+function orb52(look,esc){
+ const src=asset47(look.orb52);
+ if(src)return '<img class="orbPic52" alt="" draggable="false" src="'+esc(src)+'">';
+ if(typeof look.emoji52==='string'&&look.emoji52)return '<span class="orbEmoji52">'+esc(look.emoji52)+'</span>';
+ return ''
+}
+function editOrb52(ui){
+ const {context,esc,render,root}=ui,c=context(),look={...appearance26(c)};
+ const box=popup(ui,'悬浮球','<div class="sample52"><div class="orbDemo52"></div></div><div class="card"><button class="row link" data-do="image">从相册选择</button><label class="row">Emoji<input id="emoji52" placeholder="输入表情" maxlength="64" autocomplete="off"></label><button class="row link" data-do="reset">恢复默认</button></div><small class="hint8">支持 GIF、PNG、JPG 和 WebP，最大 12 MB。跨角色共用。</small><div class="note52" role="status"></div>','完成',async(k,q,close)=>{
+  if(k==='reset'){delete look.orb52;delete look.emoji52;paint()}
+  if(k==='image'){
+   const file=document.createElement('input');file.type='file';file.accept='image/gif,image/png,image/webp,image/jpeg';
+   file.onchange=async()=>{
+    const f=file.files[0];if(!f||!box.isConnected)return;
+    const active=()=>box.isConnected;
+    for(const el of controls)el.disabled=true;
+    try{
+     note.textContent='正在保存…';
+     const path=await saveAsset47(f,'orb',active);
+     if(!active())return;
+     look.orb52=path;delete look.emoji52;paint()
+    }catch(e){note.textContent=e.message||'图片保存失败'}finally{for(const el of controls)el.disabled=false}
+   };
+   openPicker(file,root)
+  }
+  if(k==='ok'){
+   if(!emoji())return;
+   const theme=c.extensionSettings.sealAppearance26??={};
+   for(const key of ['orb52','emoji52'])if(look[key])theme[key]=look[key];else delete theme[key];
+   c.saveSettingsDebounced();close();render()
+  }
+ });
+ const input=box.querySelector('#emoji52'),note=box.querySelector('.note52'),controls=box.querySelectorAll('input,button:not([data-do="close"])');
+ function paint(){
+  note.textContent='';input.value=look.emoji52||'';
+  const sample=box.querySelector('.orbDemo52'),html=orb52(look,esc);
+  sample.classList.toggle('custom52',!!html);sample.innerHTML=html||artwork().icon('phone')
+ }
+ function emoji(){
+  const value=input.value.trim();
+  if(!value){delete look.emoji52;paint();return true}
+  if(!/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(value)||(typeof Intl.Segmenter==='function'&&Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(value)).length!==1)){
+   note.textContent='请选择一个 Emoji';return false
+  }
+  delete look.orb52;look.emoji52=value;paint();return true
+ }
+ input.oninput=e=>{if(!e.isComposing)emoji()};input.oncompositionend=emoji;paint()
+}
+function status52(p){
+ const bar=p.querySelector('#status'),parts=[bar.querySelector('span'),bar.querySelector('svg')];
+ let lastWall='',img,frame;
+ const canvas=document.createElement('canvas');canvas.width=12;canvas.height=5;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ function ink(node,luma){
+  const light=luma>143;
+  node.style.color=light?'#08090c':'#fff';
+  node.style.filter='drop-shadow(0 1px 2px '+(light?'#ffffff55':'#0006')+')';
+  node.style.textShadow='none'
+ }
+ function update(){
+  frame=0;if(p.hidden)return;
+  const home=p.classList.contains('home'),profile=p.classList.contains('profilePage');
+  const cover=profile?p.querySelector('.cover'):null,pic=home?img:cover?.querySelector('img');
+  const base=getComputedStyle(bar).backgroundColor;
+  const rgb=(base==='rgba(0, 0, 0, 0)'||base==='transparent'?getComputedStyle(p).backgroundColor:base).match(/[\d.]+/g)||[];
+  let bg=.299*rgb[0]+.587*rgb[1]+.114*rgb[2];
+  if(home)bg=Number(p.dataset.wall52||0)===0?210:70;
+  if(cover&&cover.getBoundingClientRect().bottom>bar.getBoundingClientRect().top+bar.offsetHeight/2)bg=95;
+  for(const part of parts){
+   let brightness=bg;
+   if(ctx&&pic?.naturalWidth){
+    const rect=(cover||p).getBoundingClientRect(),r=part.getBoundingClientRect();
+    const scale=Math.max(rect.width/pic.naturalWidth,rect.height/pic.naturalHeight);
+    const x=(r.left-rect.left+(pic.naturalWidth*scale-rect.width)/2)/scale;
+    const y=(r.top-rect.top+(pic.naturalHeight*scale-rect.height)/2)/scale;
+    if(y>=0&&y+r.height/scale<=pic.naturalHeight&&r.width&&r.height){
+     try{
+      ctx.fillStyle='rgb('+bg+','+bg+','+bg+')';ctx.fillRect(0,0,12,5);
+      ctx.drawImage(pic,x,y,r.width/scale,r.height/scale,0,0,12,5);
+      const data=ctx.getImageData(0,0,12,5).data;
+      let sum=0;
+      for(let i=0;i<data.length;i+=4)sum+=.299*data[i]+.587*data[i+1]+.114*data[i+2];
+      brightness=sum/60
+     }catch{canvas.width=12}
+    }
+   }
+   ink(part,brightness)
+  }
+ }
+ function queue(){if(!frame)frame=requestAnimationFrame(update)}
+ if(typeof ResizeObserver==='function')new ResizeObserver(queue).observe(p);
+ return (wall,index)=>{
+  p.dataset.wall52=String(index||0);
+  if(wall!==lastWall){
+   lastWall=wall;img=null;
+   if(wall){img=new Image();img.onload=queue;img.src=wall}
+  }
+  const profile=p.querySelector('.dossier');
+  profile?.addEventListener('scroll',queue,{passive:true});
+  profile?.querySelector('.cover img')?.addEventListener('load',queue,{once:true});
+  queue()
+ }
+}
+
 async function mount(css){
  const {vault35}=await import('./storage.js?v=212');
  const context=()=>lineContext9(SillyTavern.getContext()),{apps,icon}=artwork();
  const host=document.createElement('div'),root=host.attachShadow({mode:'open'});document.documentElement.append(host);
  root.innerHTML=`<style>${css}</style><button id="orb" aria-label="海豹机 · sealphone" data-go="open">${icon('phone')}</button><div id="phone" hidden><div id="status"><span></span><button class="island" data-go="close" aria-label="收起手机"></button><svg viewBox="0 0 72 18" fill="currentColor"><path d="M0 14V10h3v4zm5 0V8h3v6zm5 0V5h3v9zm5 0V2h3v12zM22 6q10-9 20 0l-2 2q-8-7-16 0zm4 4q6-6 12 0l-2 2q-4-4-8 0zm4 3q2-2 4 0l-2 3z"/><rect x="47" y="3" width="21" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="5" width="16" height="8" rx="1.5"/><rect x="70" y="7" width="2" height="4"/></svg></div><main></main><button class="hide11" data-go="close" aria-label="关闭海豹机">⌄</button><button id="bar" aria-label="回到桌面，聊天中上滑请求回复"><i></i></button><aside></aside></div>`;
  const $=q=>root.querySelector(q),p=$('#phone'),orb=$('#orb'),main=$('main'),bar=$('#bar');
+ const tint52=status52(p);let lastOrb52;
  let page='home',timer,draft='',tray=false,voice=false,limit=80,modelList=[];
  function notify(msg){clearTimeout(timer);$('aside').textContent=msg;timer=setTimeout(()=>$('aside').textContent='',3400)}
  const api=engine(context,window.fetch.bind(window),notify,refresh,vault35,()=>p.hidden||(!draft&&!$('.sheet7')&&!$('.dock11')&&!root.activeElement?.matches('input,textarea,select')&&['home','QQ','chat','相册','联系人','动态'].includes(page)));
@@ -2387,7 +2492,17 @@ async function mount(css){
  if(page==='QQ'&&($('#search')?.value||$('.qrow.reveal')))return;
  if(page==='chat'&&$('#log')&&$('#log').scrollHeight-$('#log').clientHeight-$('#log').scrollTop>100)return;
  }if(page==='cardView'){render();return}if(['chat','QQ','home','联系人','add'].includes(page)||p.hidden)render();else badge()}
- function badge(){let n=api.session.state.people.filter(f=>!f.mute&&!f.hidden).reduce((a,f)=>a+(f.unread||0),0)+rooms48(api.session.state).reduce((a,g)=>a+(g.unread||0),0);if(!n&&api.session.state.socialDot){orb.innerHTML=icon('phone')+'<b class="badge" style="padding:5px"></b>';return}orb.innerHTML=icon('phone')+(n?`<b class="badge">${n}</b>`:'')}
+ function badge(){let n=api.session.state.people.filter(f=>!f.mute&&!f.hidden).reduce((a,f)=>a+(f.unread||0),0)+rooms48(api.session.state).reduce((a,g)=>a+(g.unread||0),0);
+  const custom=orb52(appearance26(context()),esc);
+  if(custom!==lastOrb52){
+   lastOrb52=custom;orb.classList.toggle('custom52',!!custom);
+   orb.innerHTML=(custom||icon('phone'))+'<b class="badge" hidden></b>';
+   const img=orb.querySelector('img.orbPic52');
+   if(img)img.onerror=()=>{orb.classList.remove('custom52');img.outerHTML=icon('phone')}
+  }
+  const mark=orb.querySelector('.badge');
+  mark.hidden=!n&&!api.session.state.socialDot;mark.style.padding=n?'':'5px';mark.textContent=n||''
+ }
  function render(keepDraft=false){radio.check();if(page!=='相册')api.session.picks38=null;const {card,state:s,id,me}=api.session,n=esc(s.note||s.person?.name||(id?'添加好友':'未选择角色')),u=esc(s.nick||me),last=s.log.at(-1),total48=(s.unread||0)+rooms48(s).reduce((a,g)=>a+(g.unread||0),0),unread=total48?`<b class="badge">${total48}</b>`:'';
  const face=mine=>{let url=mine?s.self:s.other||(id&&s.person?.name===card?.name?'/thumbnail?type=avatar&file='+encodeURIComponent(card.avatar):'');const raw=url?`<img class="face" alt="" src="${esc(url)}">`:`<span class="face">${esc(Array.from(mine?s.nick||me:s.person?.name||'＋')[0])}</span>`;return page==='home'||api.session.call26?raw:framed46(mine?s:s.person,raw)};
  if(page==='动态'&&!p.hidden&&s.socialDot){s.socialDot=false;api.save()}badge();p.className=(s.dark?'dark ':'')+(page==='home'?'home':'');p.style.setProperty('--wall',walls[s.wall]);p.style.setProperty('--size',(s.large?19:16)+'px');$('#status span').textContent=time();const look=appearance26(context()),wall=local26(look.wall);
@@ -2401,7 +2516,7 @@ async function mount(css){
  let html='';
  if(page==='home')html=`<div class="desk"><div class="widgets"><div class="glass widget"><span id="plotDate">${date()}</span><b id="clock">${time()}</b><span>剧情时间</span></div>${btn(s.person?'chat':'add',face(false)+`<strong class="cut">${n}</strong><span>${id?s.person?s.person.world?esc(s.person.world):'QQ · 私聊':'QQ · 联系人':'请打开单人对话'}</span>`,'glass widget avatar')}</div><div class="grid">${Object.keys(apps).slice(0,6).concat('相册').map(app).join('')}</div><div style="flex:1"></div><div class="dots">●</div><div class="grid dock glass">${Object.keys(apps).slice(6,-1).map(app).join('')}</div></div>`;
  else if(page==='相册')html=id?studio.album(head,btn):head('home','相册')+'<p class="center">请先打开单人对话</p>';
- else if(page==='外观')html=head('home','外观')+'<div class="scroll look26"><h4>聊天气泡</h4><div class="card">'+btn('shelf44','<span class="grow">气泡预设</span><span class="link">'+bubbleShelf44(context()).length+' 套　›</span>','row line')+'</div><h4>桌面壁纸</h4><div class="preview26">'+btn('wall26','更换壁纸')+'</div>'+(wall?btn('clear26wall','恢复默认壁纸','row link'):'')+'<h4>应用图标</h4><div class="card">'+Object.keys(apps).map(k=>'<div class="row">'+btn('icon26'+k,'<span class="icon" style="background:'+apps[k][0]+'">'+(local26(look[k])?'<img class="official" src="'+look[k]+'" alt="">':apps[k][1])+'</span>'+k,'grow line')+btn('icon26'+k,'更换','link')+(local26(look[k])?btn('clear26'+k,'还原','link'):'')+'</div>').join('')+'</div></div>';
+ else if(page==='外观')html=head('home','外观')+'<div class="scroll look26"><h4>悬浮球</h4><div class="card">'+btn('orb52','<span class="orbDemo52 '+(orb52(look,esc)?'custom52':'')+'">'+(orb52(look,esc)||icon('phone'))+'</span><span class="grow">收起时的图标</span><span class="link">更换　›</span>','row line')+'</div><h4>聊天气泡</h4><div class="card">'+btn('shelf44','<span class="grow">气泡预设</span><span class="link">'+bubbleShelf44(context()).length+' 套　›</span>','row line')+'</div><h4>桌面壁纸</h4><div class="preview26">'+btn('wall26','更换壁纸')+'</div>'+(wall?btn('clear26wall','恢复默认壁纸','row link'):'')+'<h4>应用图标</h4><div class="card">'+Object.keys(apps).map(k=>'<div class="row">'+btn('icon26'+k,'<span class="icon" style="background:'+apps[k][0]+'">'+(local26(look[k])?'<img class="official" src="'+look[k]+'" alt="">':apps[k][1])+'</span>'+k,'grow line')+btn('icon26'+k,'更换','link')+(local26(look[k])?btn('clear26'+k,'还原','link'):'')+'</div>').join('')+'</div></div>';
 
  else if(page==='设置')html=head('home','',btn('apply','保存'))+`<div class="scroll"><h1>设置</h1>${profile}${lineSettings9(s)}<h4>照片与相册</h4><div class="card">${btn('nai32','NovelAI 文生图　›','row link')}</div><h4>模型与连接</h4><div class="card"><button class="row link" data-go="jobs17">API 后台 · 请求记录与运行状态　›</button></div><div class="card">${row('回复来源',`<select id="mode"><option value="st">跟随酒馆</option><option value="custom" ${s.mode==='custom'?'selected':''}>独立 API</option></select>`)}<div id="custom" ${s.mode==='st'?'hidden':''}>${row('接口',input('url',s.server||api.url,'https://…/v1'))}${row('密钥',input('key',s.server&&s.server!==api.url?'':api.key,'仅本页有效','password'))}${row('模型',input('model',s.model,'输入模型 ID').replace('<input','<input autocomplete="off"')+'<datalist id="models">'+modelList.map(x=>`<option value="${esc(x)}"></option>`).join('')+'</datalist>')}<button data-go="models" class="row link">获取模型列表</button><button data-go="choose8" class="row link" ${modelList.length?'':'hidden'}>选择模型</button><small>OpenAI 兼容接口，需允许跨域。地址和密钥本页共享，刷新清空。生成会发送角色设定、近期私聊与所选正文。</small></div></div><h4>图片识别 · 当前对话</h4><div class="card">${row('AI 识图',`<input role="switch" type="checkbox" id="vision" style="flex:none;margin-left:auto" ${s.vision?'checked':''}>`)}</div><small class="hint8">开启后，回复和主动互动会把上下文中最近 4 张照片或表情包（含直链）发送给当前模型，可能增加费用。需支持视觉的聊天补全接口。关闭时只发文字。</small><h4>聊天上下文 · 最多 200 楼</h4><div class="card">${row('默认读取正文',`<select id="depth">${options9(s.depth)}</select>`)}<small class="hint8">${s.solo?'独立线不读取正文。':'好友可在聊天设置单独调整。楼数越多，费用越高，可能超出模型限制。'}</small><textarea id="style"  rows="3" placeholder="自定义回复风格…">${esc(s.style)}</textarea></div>${interactionOptions(s,row)}<h4>显示与亮度</h4><div class="card">${['dark','large'].map((k,i)=>row(i?'放大聊天文字':'深色模式',`<input type="checkbox" id="${k}" style="flex:none;margin-left:auto" ${s[k]?'checked':''}>`)).join('')}${row('桌面壁纸',`<select id="wall">${['珍珠粉','深海蓝','日落'].map((v,i)=>`<option value="${i}" ${s.wall===i?'selected':''}>${v}</option>`).join('')}</select>`)}</div><h4>手机存档 · ${s.solo?"独立线":"正文线"}</h4><div class="card post">${n} · ${s.people.length} 位好友 · ${s.people.reduce((n,f)=>n+f.log.length,0)} 条消息<br><small>${esc(id?JSON.parse(id)[1]:'尚未连接')}</small><br><small>独立存档同步 · ${esc(api.store?.status||'本地')}</small>${transferBar('save',btn)}${api.session.undo10?btn('lib9undo','撤销上次导入','row link'):''}</div></div>`;
  else if(page==='add')html=addScreen(api.session,btn,esc,head,api.busy);
@@ -2441,7 +2556,7 @@ async function mount(css){
   old.replaceChildren(...tmp.content.querySelector('#log').childNodes);dress43(old,s.person.css43);old.scrollTop=near?old.scrollHeight:top;
   const tools=main.querySelector('.compose')?.nextElementSibling,fresh=tmp.content.querySelector('.compose')?.nextElementSibling;
   if(tools&&fresh)tools.replaceWith(fresh);return
- }main.innerHTML=html;if($("#log48"))$("#log48").scrollTop=$("#log48").scrollHeight;if(page==='chat'&&!video)dress43($('#log'),s.person.css43);if(page==='音乐')radio.sync(true);pickers8(main,p);if(page!=='chat'||p.hidden)api.session.chosen=null;else if(api.session.chosen)multi8(root,api.session);p.classList.toggle('inbox',page==='QQ');p.classList.toggle('zoneMode',page==='动态');p.classList.toggle('infoPage',['details','findLog','alerts','wallpaper','bioEdit'].includes(page));p.classList.toggle('profilePage',page==='cardView');if(page==='crop')cropView(root,api.session.crop);if(page==='chat'&&!video&&s.person.wallpaper)$('#log').style.background='center / cover url("'+s.person.wallpaper.replace(/[^a-zA-Z0-9+/:;=,]/g,'')+'")';for(const img of main.querySelectorAll("img.face")){img.onerror=()=>{const span=document.createElement("span");span.className="face";span.textContent=Array.from(card?.name||"?")[0];img.replaceWith(span)}}if($('#log'))$('#log').scrollTop=$('#log').scrollHeight;
+ }main.innerHTML=html;if($("#log48"))$("#log48").scrollTop=$("#log48").scrollHeight;if(page==='chat'&&!video)dress43($('#log'),s.person.css43);if(page==='音乐')radio.sync(true);pickers8(main,p);if(page!=='chat'||p.hidden)api.session.chosen=null;else if(api.session.chosen)multi8(root,api.session);p.classList.toggle('inbox',page==='QQ');p.classList.toggle('zoneMode',page==='动态');p.classList.toggle('infoPage',['details','findLog','alerts','wallpaper','bioEdit'].includes(page));p.classList.toggle('profilePage',page==='cardView');tint52(wall,s.wall);if(page==='crop')cropView(root,api.session.crop);if(page==='chat'&&!video&&s.person.wallpaper)$('#log').style.background='center / cover url("'+s.person.wallpaper.replace(/[^a-zA-Z0-9+/:;=,]/g,'')+'")';for(const img of main.querySelectorAll("img.face")){img.onerror=()=>{const span=document.createElement("span");span.className="face";span.textContent=Array.from(card?.name||"?")[0];img.replaceWith(span)}}if($('#log'))$('#log').scrollTop=$('#log').scrollHeight;
  }
  bind({setStudio(v){studio=v},radio,root,$,api,p,orb,bar,context,notify,render,reset,esc,apps,get page(){return page},set page(v){page=v},get draft(){return draft},set draft(v){draft=v},get voice(){return voice},set voice(v){voice=v},toggle(){tray=!tray},more(){limit+=80},models(v){modelList=v},time,date});render()
 }
@@ -2469,6 +2584,7 @@ function bind(ui){
  if(['wall26','self26','other26'].includes(k)||k.startsWith('icon26'))return pick26(ui,k);
  if(k.startsWith('clear26')){const c=context();delete appearance26(c)[k.slice(7)];c.saveSettingsDebounced();render();return}
 
+ if(k==='orb52'&&ui.page==='外观')return editOrb52(ui);
  if(k==='shelf44'&&ui.page==='外观')return manageShelf44(ui);
  if(k==='css43'&&ui.page==='details')return customize43(ui);
  if(k==='jobs17'){
@@ -3643,7 +3759,7 @@ function dress43(log,raw){
 }
 let assetSeq47=0;
 function asset47(path){
- return photo32(path)||(typeof path==='string'&&/^\/user\/images\/Sealphone\/sp_(frame|deco)_[a-z0-9_]+\.gif$/.test(path)?path:'')
+ return photo32(path)||(typeof path==='string'&&/^\/user\/images\/Sealphone\/sp_(frame|deco|orb)_[a-z0-9_]+\.gif$/.test(path)?path:'')
 }
 function link47(value){
  if(asset47(value))return value;
@@ -4344,6 +4460,16 @@ button:active{opacity:.65;transform:scale(.96)}
 button:disabled{opacity:.45}
 svg{width:24px;height:24px;vertical-align:middle}
 #orb,#phone{position:absolute;pointer-events:auto;box-shadow:0 12px 52px #0c113c45,0 0 0 1px #fff6}
+.orbDemo52{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;color:white;background:radial-gradient(circle at 32% 22%,#fff9,#ffffff05 50%),linear-gradient(145deg,#fcaccc,#6961d9)}
+.orbDemo52 svg{width:65%;height:65%}
+#orb.custom52,.orbDemo52.custom52{display:grid;place-items:center;padding:0;box-shadow:none;background:transparent}
+#orb[hidden],#orb .badge[hidden]{display:none!important}
+.orbEmoji52,.orbPic52{display:block;pointer-events:none;filter:drop-shadow(0 2px 3px #10142835)}
+.orbPic52{width:46px;height:46px;object-fit:contain}
+.orbEmoji52{font:36px/46px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.sample52{display:grid;place-items:center;min-height:105px;background:var(--wall);border-radius:16px;margin-bottom:14px}
+#phone #emoji52{flex:1;min-width:0;text-align:right;background:transparent;font-size:20px}
+.note52{font-size:13px;color:var(--sub);padding:8px 0}
 #orb{right:14px;top:44%;width:46px;height:46px;border-radius:50%;color:white;background:radial-gradient(circle at 32% 22%,#fff9,#ffffff05 50%),linear-gradient(145deg,#fcaccc,#6961d9);touch-action:none}
 #phone{width:min(382px,98vw,53dvh);height:min(774px,96dvh);min-width:min(315px,98vw);left:50%;top:50%;transform:translate(-50%,-50%);border:6px solid #101014;outline:2px solid #b4b3bb;display:flex;flex-direction:column;overflow:hidden;border-radius:46px;background:var(--bg);color:var(--ink);--ink:#101115;--bg:#f2f2f7;--paper:white;--sub:#737681;--line:#83838b25;--blue:#087aff;container-type:inline-size}
 #phone.dark{--ink:#fff;--bg:#101013;--paper:#222226;--sub:#aaaab5;--blue:#49a6ff;color-scheme:dark}
