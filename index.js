@@ -279,40 +279,6 @@ function studio32(ui){
    const y=$('.zone')?.scrollTop;render();if($('.zone'))$('.zone').scrollTop=y||0
   }
  }
- function profilePanel39(v,pic){
-  const name=pic?pic.profile||'':v.profile;
-  const tags=pic?pic.personTags:v.personTags,negative=pic?pic.personNeg:v.personNeg;
-  return '<details class="profiles39"'+(tags?' open':'')+'><summary>角色档案 · '+E(name||'选择或新建')+'</summary><div class="film32">'+
-   select('profile39','账号共用',[['','不使用 / 自定义'],...profiles39().map(x=>[x.name,x.name])],name)+
-   '<label>档案名<input id="personName39" maxlength="64" placeholder="例如 user、海德" value="'+E(name)+'"></label>'+
-   field('personTags39','角色提示词',tags,3)+field('personNeg39','角色负面 · 可留空',negative,2)+
-   '<div class="pair32">'+button('store39','保存档案')+button('remove39','删除档案')+'</div><small id="profileInfo39">同名保存会更新。建议用好友姓名或 user 命名，方便 AI 选角。在「出镜角色」中也能手动指定。</small></div></details>'
- }
- function fill39(q,x){
-  q('#personName39').value=x?.name||'';q('#personTags39').value=x?.tags||'';q('#personNeg39').value=x?.negative||'';
-  q('[data-do="remove39"]').textContent='删除档案';
-  q('.profiles39 summary').textContent='角色档案 · '+(x?.name||'选择或新建')
- }
- function manage39(k,q){
-  if(!['store39','remove39'].includes(k))return false;
-  const c=context(),menu=q('#profile39'),list=profiles39(),info=q('#profileInfo39');
-  const name=q('#personName39').value.trim(),tags=q('#personTags39').value.trim(),negative=q('#personNeg39').value.trim();
-  let next;
-  if(k==='store39'){
-   if(!name||!tags){info.textContent='请填写档案名和角色提示词';return true}
-   next={name,tags,negative};c.extensionSettings.sealProfiles39=[next,...list.filter(x=>x.name!==name)];
-   info.textContent='已保存到全局角色档案'
-  }else{
-   if(!menu.value){info.textContent='请先选择档案';return true}
-   const del=q('[data-do="remove39"]');
-   if(del.textContent!=='确认删除'){del.textContent='确认删除';info.textContent='再次点击将从账号档案库删除';return true}
-   c.extensionSettings.sealProfiles39=list.filter(x=>x.name!==menu.value);
-   info.textContent='档案已删除，历史照片保留原参数'
-  }
-  c.saveSettingsDebounced?.();fill39(q,next);
-  menu.innerHTML=opt('','不使用 / 自定义',next?.name||'')+profiles39().map(x=>opt(x.name,x.name,next?.name)).join('');
-  return true
- }
  const seedField39=(value,id='seed39')=>'<label>种子 · 留空随机<input id="'+id+'" type="text" inputmode="numeric" placeholder="0 – 4294967295" value="'+E(String(value??''))+'"></label>';
  async function setup(){
   const a=api.session,s=a.state,v=cfg(s);
@@ -345,7 +311,6 @@ function studio32(ui){
      }catch{q('.err32').textContent='请检查中转地址和浏览器存储权限'}
      return
     }
-    if(manage39(k,q)||handleStyle(k,q,v,s))return;
     if(k!=='ok')return;
     const val=id=>q('#'+id+'32').value.trim(),mode=val('mode'),steps=+val('steps'),scale=+val('scale'),useRelay=val('route')==='relay',key=useRelay?'':val('token');
     let relay='',credential='';
@@ -421,44 +386,110 @@ function studio32(ui){
 
   refresh33();updateVibe()
  }
- function styles(v,artist){
-  const current=v.styles.find(o=>o.tags===artist&&o.name===v.preset)||(v.preset!==''&&v.styles.find(o=>o.tags===artist));
-  return select('style32','画师串 · 全部角色共用', [['','无 / 自定义'],...v.styles.map(x=>[x.name,x.name])],current?.name||'')+
-   field('artist32','画师标签',artist,2)+field('styleNeg32','画师负面 · 留空沿用默认',current?.negative??v.styleNeg,2)+
-   '<input id="name32" maxlength="64" value="'+E(current?.name||'')+'" placeholder="预设名 · 同名保存会更新"><div class="pair32">'+button('store','保存画师串')+button('remove34','删除画师串')+'</div>'
+ function tiles42(items,current,kind,s){
+  const pics=(s.album32||[]).filter(p=>!p.hidden37&&photo32(p.src));
+  return items.map((x,i)=>{
+   const on=current.includes(x.name),h=Array.from(x.name).reduce((h,c)=>(h*17+c.codePointAt(0))%360,213);
+   const pic=pics.find(p=>kind==='artists41'?p.artist===x.tags:p.cast41?.some(r=>kind==='profiles41'?r.name===x.name:r.look===x.name));
+   const art=pic?'<img loading="lazy" decoding="async" alt="" src="'+pic.src+'">':'<svg aria-hidden="true" viewBox="0 0 160 80" preserveAspectRatio="xMidYMid slice"><circle cx="113" cy="29" r="17" fill="#fff9e3"/><path fill="#fff8" d="M0 52Q40 13 83 48T160 34V80H0Z"/><path fill="currentColor" opacity=".5" d="M0 39Q40 70 98 51T160 49V80H0Z"/><path fill="currentColor" d="M0 70Q36 48 97 66T160 56V80H0Z"/><path fill="white" d="M34 11q0 8 7 8-7 0-7 8 0-8-7-8 7 0 7-8M50 27l2 4-2 4-2-4z"/></svg>';
+   return '<div class="tile42" style="--h:'+h+'"><button type="button" data-do="use42-'+i+'" aria-pressed="'+on+'"><span class="art42">'+art+(on?'<b>✓ '+(kind==='artists41'?'使用中':'已选')+'</b>':'')+'</span><strong>'+E(x.name)+'</strong><small>'+E(kind==='looks41'?x.tags.slice(0,32):x.negative?'独立负面':'默认负面')+'</small></button><button type="button" class="pen42" aria-label="编辑 '+E(x.name)+'" data-do="edit42-'+i+'"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z"/></svg></button></div>'
+  }).join('')
  }
- function apply34(q,o){
-  q('#name32').value=o?.name||'';q('#artist32').value=o?.tags||'';q('#styleNeg32').value=o?.negative||'';
-  const neg=q('#negative32');if(neg)neg.value=o?.negative||cfg(api.session.state).negative;
-  const del=q('[data-do="remove34"]');if(del)del.textContent='删除画师串'
- }
- function handleStyle(k,q,v,s){
-  if(!['store','remove34'].includes(k))return false;
-  const db=library(s),menu=q('#style32'),info=q('.err32'),name=q('#name32').value.trim(),tags=q('#artist32').value.trim(),negative=q('#styleNeg32').value.trim();
-  let picked='';
-  if(k==='remove34'){
-   if(!menu.value){info.textContent='请先选择要删除的画师串';return true}
-   const del=q('[data-do="remove34"]');
-   if(del.textContent!=='确认删除'){del.textContent='确认删除';info.textContent='将从全部角色的预设库删除，再点一次确认';return true}
-   db.list=db.list.filter(x=>x.name!==menu.value);if(db.last===menu.value)db.last='';
-   apply34(q,null);info.textContent='已删除画师串'
-  }else{
-   if(!name||!tags){info.textContent='请填写预设名和画师标签';return true}
-   db.list=[{name,tags,negative},...db.list.filter(x=>x.name!==name)];picked=name;
-   apply34(q,db.list[0]);info.textContent='已保存到全局画师串'
+ function shelf42(kind,title){
+  const s=api.session.state,v=cfg(s),db=library(s),artist=kind==='artists41',role=kind==='profiles41';
+  const items=[...(artist?db.list:role?profiles39():looks41())],current=artist?[v.preset]:v.cast41.map(r=>role?r.name:r.look);
+  const refresh=()=>{context().saveSettingsDebounced?.();api.save();repaint();shelf42(kind,title)};
+  const apply=x=>{
+   db.last=x?.name||'';s.nai32={...s.nai32,preset:db.last,artist:x?.tags||'',styleNeg:x?.negative||''};refresh()
+  };
+  function edit(x){
+   const form='<label>名称<input id="label42" maxlength="64" placeholder="'+(role?'好友姓名或 user':artist?'给画风起个名字':'如 白色衬衫')+'" value="'+E(x?.name||'')+'"></label>'+
+    field('body42',artist?'画师标签':role?'人物提示词':'服装提示词',x?.tags,6)+
+    (artist||role?field('minus42',artist?'独立负面 · 留空沿用默认':'人物负面 · 选填',x?.negative,3):'')+
+    (x?'<small>改名保存会创建副本，原预设仍保留。</small>'+button('delete42','删除此预设','red7'):'');
+   const box=popup(ui,(x?'编辑':'新建')+(artist?'画师串':role?'角色':'服装'),wrap(form),'保存',(op,q)=>{
+    const err=t=>q('.err32').textContent=t;
+    if(op==='back42')return shelf42(kind,title);
+    let list;
+    if(op==='delete42'&&x){
+     const b=q('.red7');if(b.textContent!=='确认删除'){b.textContent='确认删除';return err('将从共用库删除，历史照片保留。再次点击确认。')}
+     list=items.filter(y=>y.name!==x.name)
+    }else if(op==='ok'){
+     const name=q('#label42').value.trim(),tags=q('#body42').value.trim(),negative=q('#minus42')?.value.trim()||'';
+     if(!name||!tags)return err('请填写名称和提示词');
+     if(name!==x?.name&&items.some(y=>y.name===name))return err('已有同名预设，请换个名字');
+     const item={name,tags,...(artist||role?{negative}:{})};
+     list=name===x?.name?items.map(y=>y.name===name?item:y):[item,...items]
+    }else return;
+    if(artist){
+     db.list=list;
+     if(x&&v.preset===x.name)return apply(list.find(y=>y.name===x.name));
+     if(x&&db.last===x.name&&op==='delete42')db.last=''
+    }else if(role)context().extensionSettings.sealProfiles39=list;
+    else context().extensionSettings.sealWardrobe41=list;
+    refresh()
+   });
+   box.querySelector('[data-do="close"]').dataset.do='back42'
   }
-  context().saveSettingsDebounced?.();v.styles=db.list;
-  menu.innerHTML=opt('','无 / 自定义',picked)+db.list.map(x=>opt(x.name,x.name,picked)).join('');return true
+  const body='<div class="tools42"><span>共 '+items.length+' 项</span>'+button('new42','＋ 新建')+'</div>'+
+   (items.length>4?'<input id="find42" type="search" placeholder="搜索名称或标签" aria-label="搜索预设">':'')+
+   (artist?'<button class="reset42" data-do="off42">'+(v.artist?'不使用画师串':'✓ 未使用画师串')+'</button>':'')+
+   '<div class="tiles42">'+tiles42(items,current,kind,s)+'</div><small id="hint42"></small>';
+  const box=popup(ui,title,wrap(body),'完成',(op,q,close)=>{
+   if(op==='ok')return close();
+   if(op==='new42')return edit();
+   if(op==='off42')return apply(null);
+   const x=items[Number(op.split('-')[1])];if(!x)return;
+   if(op.startsWith('edit42-'))return edit(x);
+   if(artist){const y=q('.tiles42').closest?.('.panel7')?.scrollTop||0,key=q('#find42')?.value;apply(x);const panel=$?.('.sheet7 .panel7'),search=panel?.querySelector('#find42');if(search&&key){search.value=key;search.oninput()}if(panel)panel.scrollTop=y;return}
+   const rows=v.cast41.map(r=>({...r}));
+   if(role){
+    if(!rows.some(r=>r.name===x.name)){
+     if(rows.length>=6)return notify('已选满 6 人，请先在出镜角色中移除一位');
+     rows.push({...x})
+    }
+   }else{
+    if(!rows.length)rows.push({});
+    rows[0].look=x.name
+   }
+   hubPopup41('cast41',rows)
+  });
+  box.querySelector('[data-do="close"]').hidden=true;
+  box.querySelector('.sheetHead').classList.add('head42');
+  const hint=box.querySelector('#hint42'),msg=!items.length?'还没有预设，点右上方「新建」添加。':artist?'点封面立即切换，点铅笔编辑。样图来自当前相册。':role?'点角色加入出镜组合，可继续选择服装和站位。':'点服装试穿到第一位角色，确认后应用。';
+  hint.textContent=msg;
+  const search=box.querySelector('#find42');
+  if(search)search.oninput=()=>{
+   const key=search.value.trim().toLowerCase();let count=0;
+   box.querySelectorAll('.tile42').forEach((el,i)=>{el.hidden=!(items[i].name+' '+items[i].tags).toLowerCase().includes(key);if(!el.hidden)count++});
+   hint.textContent=count?msg:'没有匹配的预设'
+  };
+  return true
+ }
+ function chips42(id,title,opts,value){
+  return '<div class="choose42"><b>'+title+'</b><input type="hidden" id="'+id+'" value="'+E(value||'')+'"><div>'+opts.map(([name,label])=>'<button type="button" data-do="pick42" data-name="'+E(name)+'" aria-pressed="'+(name===(value||''))+'">'+E(label)+'</button>').join('')+'</div></div>'
+ }
+ ui.root.addEventListener('click',e=>{
+  const b=e.target.closest?.('[data-do="pick42"]');if(!b)return;
+  const group=b.closest('.choose42'),input=group.querySelector('input');
+  input.value=b.dataset.name;
+  for(const el of group.querySelectorAll('button'))el.setAttribute('aria-pressed',String(b===el));
+  input.dispatchEvent(new Event('change',{bubbles:true}))
+ },true);
+ function styles(v,artist){
+  const current=v.styles.find(x=>x.tags===artist&&x.name===v.preset)||v.styles.find(x=>x.tags===artist);
+  return chips42('style32','本次画风',[['','无'],...names41(v.styles)],current?.name||(artist?'__custom__':''))+
+   '<details class="tune42"><summary>微调画师标签</summary>'+field('artist32','仅用于本次生成',artist,3)+'</details>'
  }
  ui.root.addEventListener('change',e=>{
-  const match=e.target.id?.match(/^who41(\d+)$/);if(match){
+  const match=e.target.id?.match(/^who41(d+)$/);if(match){
    const x=profile39(e.target.value),i=match[1];$('#tags41'+i).value=x?.tags||'';$('#neg41'+i).value=x?.negative||''
   }
-  if(e.target.id==='profile39')fill39($,profile39(e.target.value));
-  if(e.target.id==='style32'&&$('#artist32'))apply34($,library(api.session.state).list.find(o=>o.name===e.target.value))
- });
- ui.root.addEventListener('input',e=>{
-  if(e.target.id==='styleNeg32'&&$('#negative32'))$('#negative32').value=e.target.value.trim()||cfg(api.session.state).negative
+  if(e.target.id==='style32'&&$('#artist32')){
+   const x=library(api.session.state).list.find(o=>o.name===e.target.value);
+   $('#artist32').value=x?.tags||'';$('#negative32').value=x?.negative||cfg(api.session.state).negative;
+   e.target.closest('.profiles39').querySelector('summary').textContent='画师串 · '+(x?.name||'无')
+  }
  });
  function grid38(a){
   const all=(a.state.album32||[]).filter(x=>photo32(x.src));
@@ -481,9 +512,9 @@ function studio32(ui){
  }
  function row41(x={},i=0){
   const title='角色 '+(i+1);
-  return '<div class="role41" data-slot="'+i+'">'+select('who41'+i,title,[['','不使用'],...names41(profiles39())],x.name)+
-   '<div class="pair32">'+select('where41'+i,'位置',place41,x.pos)+select('look41'+i,'服装',[['','默认服装'],...names41(looks41())],x.look)+'</div>'+
-   field('tags41'+i,'人物提示词',x.tags,2)+field('neg41'+i,'人物负面',x.negative,1)+'</div>'
+  return '<div class="role41" data-slot="'+i+'">'+chips42('who41'+i,title,[['','不使用'],...names41(profiles39())],x.name)+
+   chips42('where41'+i,'位置',place41,x.pos)+chips42('look41'+i,'服装',[['','默认服装'],...names41(looks41())],x.look)+'<details class="tune42"><summary>微调人物提示词</summary>'+
+   field('tags41'+i,'人物提示词',x.tags,2)+field('neg41'+i,'人物负面',x.negative,1)+'</details></div>'
  }
  function cast41(rows){
   return '<div class="cast41">'+(rows?.length?rows:[{}]).map(row41).join('')+'</div>'+button('add41','＋ 添加角色')+'<small>最多 6 人。中转 V4 / V5 按角色分别传入，其他线路合并为文字。站位仅在支持多角色的中转生效。</small>'
@@ -522,18 +553,13 @@ function studio32(ui){
    card('ref41','精准参考',v.ref41?'本次已启用':'人物 · 画风 · 服装','◫')+card('vibe41','Vibe',v.vibe?'已启用':'风格迁移','≋')+
    '</div><div class="note41"><b>本次创作</b><small>'+E(v.model)+' · '+E(v.size)+'</small><small>画师串、档案和衣橱跨卡共用。出镜组合按当前线路保存。</small></div>'
  }
- function hubPopup41(k){
+ function hubPopup41(k,initial){
   const a=api.session,s=a.state,v=cfg(s),five=v539(v.model),title={artists41:'画师串',profiles41:'角色档案',cast41:'出镜角色',looks41:'衣橱',ref41:'精准参考',vibe41:'Vibe'}[k];
   if(!title)return false;
+  if(['artists41','profiles41','looks41'].includes(k))return shelf42(k,title);
   const save=()=>{api.save();repaint()};
   let body='',action='应用',mode=k;
-  if(k==='artists41')body=styles(v,v.artist)+'<small>保存可跨卡复用，应用后作为新图的默认画师。</small>';
-  if(k==='profiles41'){body=profilePanel39({...v,profile:'',personTags:'',personNeg:''}).replace('<details ','<details open ');action='完成'}
-  if(k==='cast41')body=select('auto41','AI 选角',[['auto','按名字匹配档案'],['manual','仅使用指定组合']],v.auto41===false?'manual':'auto')+'<small>指定组合优先。自动时会将档案名发送给聊天模型，仅按出镜人物选择，档案标签交给绘图服务。</small>'+cast41(v.cast41);
-  if(k==='looks41'){
-   action='完成';
-   body=select('outfit41','服装预设',[['','＋ 新建服装'],...names41(looks41())],'')+'<label>名称<input id="outfitName41" maxlength="64" placeholder="如 海德的衬衫"></label>'+field('dress41','服装提示词','',4)+'<div class="pair32">'+button('saveLook41','保存服装')+button('delLook41','删除服装')+'</div><small>在出镜角色里为每个人选择不同服装。使用图片参考请打开精准参考。</small>'
-  }
+  if(k==='cast41')body=select('auto41','AI 选角',[['auto','按名字匹配档案'],['manual','仅使用指定组合']],v.auto41===false?'manual':'auto')+'<small>指定组合优先。自动时会将档案名发送给聊天模型，仅按出镜人物选择，档案标签交给绘图服务。</small>'+cast41(initial??v.cast41);
   if(k==='ref41'){
    if(!v.relay||(!five&&!v.model.startsWith('nai-diffusion-4-5'))){notify('精准参考需要 V4.5 或 V5 中转');return true}
    body=select('kind41','参考内容',[['character','角色'],['style','画风'],['character&style','角色和画风'],...(five?[['costume','服装'],['character_mainoutfit','角色 · 尽量同款服装']]:[])],v.ref41?.kind)+
@@ -546,27 +572,10 @@ function studio32(ui){
   }
   const box=popup(ui,title,wrap(body),action,async(op,q,close)=>{
    const err=t=>q('.err32').textContent=t;
-   if(manage39(op,q)||handleStyle(op,q,v,s)){repaint();return}
    if(op==='add41')return plus41(q);
-   if(op==='saveLook41'||op==='delLook41'){
-    const list=looks41(),menu=q('#outfit41'),name=q('#outfitName41').value.trim(),tags=q('#dress41').value.trim();
-    if(op==='saveLook41'){
-     if(!name||!tags)return err('请填写名称和服装提示词');
-     context().extensionSettings.sealWardrobe41=[{name,tags},...list.filter(x=>x.name!==name)]
-    }else{
-     if(!menu.value)return err('请选择服装');
-     const del=q('[data-do="delLook41"]');
-     if(del.textContent!=='确认删除'){del.textContent='确认删除';return}
-     context().extensionSettings.sealWardrobe41=list.filter(x=>x.name!==menu.value)
-    }
-    context().saveSettingsDebounced?.();close();repaint();return notify(op==='saveLook41'?'已保存服装':'已删除服装')
-   }
    if(op==='clearRef41'||op==='clear34'){(op==='clear34'?vibes:refs41).delete(s);close();repaint();return}
    if(op!=='ok')return;
-   if(k==='artists41'){
-    const artist=q('#artist32').value.trim(),styleNeg=q('#styleNeg32').value.trim(),preset=v.styles.find(x=>x.name===q('#style32').value&&x.tags===artist&&(x.negative||'')===styleNeg)?.name||'';
-    s.nai32={...s.nai32,artist,styleNeg,preset};library(s).last=preset;context().saveSettingsDebounced?.()
-   }else if(k==='cast41'){
+   if(k==='cast41'){
     const rows=read41(q);
     if(rows.some(x=>!profile39(x.name)))return err('请先在角色档案中保存人物');
     s.nai32={...s.nai32,profile:'',auto41:q('#auto41').value==='auto',cast41:rows.map(({name,pos,look,tags,negative})=>{const p=profile39(name);return {name,pos,look,...(tags!==p.tags||negative!==(p.negative||'')?{custom:{tags,negative}}:{})}})}
@@ -595,9 +604,6 @@ function studio32(ui){
    show((k==='ref41'?v.ref41:v.vibe)?.file);
    input.onchange=()=>{const file=input.files[0];show(file);const info=input.parentElement.parentElement.querySelector('small');if(info)info.textContent=file?.name||'未选择参考图'}
   }
-  if(k==='looks41')box.querySelector('#outfit41').onchange=e=>{
-   const o=outfit41(e.target.value);box.querySelector('#outfitName41').value=o?.name||'';box.querySelector('#dress41').value=o?.tags||'';box.querySelector('[data-do="delLook41"]').textContent='删除服装'
-  };
   return true
  }
  function pick41(attach,page=0){
@@ -694,7 +700,7 @@ function studio32(ui){
   const can=v.mode!=='off'||!m||!!attach||s.posts?.includes(m);
   const box=popup(ui,attach?'说说配图':pic?'照片':'创作照片',wrap((pic?image(pic):'')+(pic&&m&&m.art32!==src&&!m.recalled?button('show40','在聊天中显示这张','blue32'):'')+(pic&&ui.page==='相册'?button('remove37',pic.hidden37?'恢复或删除':'删除照片','red7'):'')+(menu?button('menu','消息操作'):'')+
    (attach&&pic?button('attach41','使用这张配图','blue32'):'')+field('desc32','画面描述',desc,2)+(can?button('write','AI 写提示词'):'')+
-   field('prompt32','正面提示词',pic?.prompt,4)+'<details class="profiles39" '+(v.cast41.length||pic?.cast41?.length?'open':'')+'><summary>出镜角色 · 服装与站位</summary>'+cast41(pic?.cast41??(pic?.personTags?[{name:pic.profile,tags:pic.personTags,negative:pic.personNeg}]:v.cast41))+'<small id="match41">档案、画师串及服装在创作库中管理。自动选角会把档案名发给聊天模型，可在出镜角色中关闭。</small></details>'+seedField39(v.seed,'drawSeed39')+(pic?button('reuse39','沿用原图种子 · '+E(pic.seed)):'')+'<details class="profiles39"><summary>画师串 · '+E(v.preset||'自定义')+'</summary><div class="film32">'+styles(v,pic?.artist??v.artist)+'</div></details>'+field('negative32','负面提示词',pic?.negative??(v.styleNeg||v.negative),2)+
+   field('prompt32','正面提示词',pic?.prompt,4)+'<details class="profiles39" '+(v.cast41.length||pic?.cast41?.length?'open':'')+'><summary>出镜角色 · 服装与站位</summary>'+cast41(pic?.cast41??(pic?.personTags?[{name:pic.profile,tags:pic.personTags,negative:pic.personNeg}]:v.cast41))+'<small id="match41">档案、画师串及服装在创作库中管理。自动选角会把档案名发给聊天模型，可在出镜角色中关闭。</small></details>'+seedField39(v.seed,'drawSeed39')+(pic?button('reuse39','沿用原图种子 · '+E(pic.seed)):'')+'<details class="profiles39"><summary>画师串 · '+E(v.styles.find(x=>x.tags===(pic?.artist??v.artist))?.name||((pic?.artist??v.artist)?'自定义':'无'))+'</summary><div class="film32">'+styles(v,pic?.artist??v.artist)+'</div></details>'+field('negative32','负面提示词',pic?.negative??(v.styleNeg||v.negative),2)+
    (can?'<small>使用当前设置 '+E(v.model)+' · '+E(v.size)+(v.ref41?' · 将向中转发送参考图':v.vibe?' · Vibe 已启用':'')+'。画师标签会加在正面提示词前。每次生成可能消耗 Anlas，旧图保留在相册。</small>'+button('draw',pic?'重新生成':'生成照片','blue32'):button('setup','设置 NovelAI'))),'完成',async(k,q,close)=>{
     if(k==='ok')return close();
     if(k==='add41')return plus41(q);
@@ -706,7 +712,6 @@ function studio32(ui){
     if(k==='remove37'&&pic&&!box.busy32){close();return remove37(a,pic)}
     if(k==='menu'){close();return menu()}
     if(k==='setup'){close();return setup()}
-    if(manage39(k,q)||handleStyle(k,q,v,s))return;
     if(!can||!['write','draw'].includes(k))return;
     const val=id=>q('#'+id+'32').value.trim(),err=q('.err32'),description=val('desc'),prompt=val('prompt');
     if(k==='write'&&!description){err.textContent='请先描述画面';return}
@@ -3561,6 +3566,10 @@ main{animation:enter .2s ease-out}
 .hero{height:auto;aspect-ratio:900/486;width:100%}.hero .cover{position:absolute;inset:0;overflow:hidden}.hero .cover img{display:block;width:100%;height:100%;object-fit:cover}.cropper #crop{height:auto;max-width:100%;object-fit:contain}.cropper .cut-cover{aspect-ratio:900/486;border-radius:9px}.cropper .cut-wallpaper{aspect-ratio:640/1120}.summary .online{color:#31976b;margin-top:4px}.summary p{margin:0;padding:11px 0;color:var(--sub);border-bottom:1px solid var(--line)}
 #phone .done{color:white;background:#0996ff;padding:6px 15px;font-size:14px;border-radius:18px;min-height:31px}.infoPage header:has(.done)>button:first-child{width:58px;text-align:left}.editSheet{padding:12px 16px 24px}.identity{display:flex;align-items:center;gap:14px;padding:6px 6px 2px}.identity .face{width:57px;height:57px;font-size:22px}.identity strong{font-size:19px}.identity small{margin-top:4px}.editSheet h4{margin:16px 6px 6px;font-weight:500}.editSheet>.card{border-radius:15px;padding:0 15px}.editLine{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:49px}.editLine span,.editLine b{font-size:14px;font-weight:500;flex:none}.editLine input:not([type=checkbox]){text-align:right;flex:1;font-size:15px}.editLine+.editLine,.editSheet details,.editSheet textarea+.editLine{border-top:1px solid var(--line)}.editSheet textarea{display:block;padding:12px 0;font-size:15px;line-height:1.5}.editSheet>small{display:block;margin:7px 6px;line-height:1.55}.editSheet details{padding:14px 0;font-size:14px}.editSheet summary{cursor:pointer}.editSheet details p{overflow-wrap:anywhere}.resetBox{text-align:center;margin-top:18px;font-size:14px}
 .zoneMode #status{background:#ebf5ff}.zoneMode.dark #status{background:#15212e}.zone{padding:0 0 14px;background:var(--bg)}.zoneHead{padding:0 16px 15px;background:linear-gradient(#ebf5ff,#f5faff 64%,var(--paper))}.dark .zoneHead{background:linear-gradient(#15212e,var(--paper))}.zoneHead>.line:first-child{height:40px;font-size:16px;gap:15px}.zoneHead>.line:first-child b{text-align:left}.zoneUser{padding:22px 0 15px;gap:13px}.zoneUser .face{width:64px;height:64px;font-size:25px;box-shadow:0 0 0 3px #ffffffb0}.zoneUser strong{font-size:19px}.zoneUser small{margin-top:4px}.friends img{width:18px;height:18px;object-fit:cover;border:1px solid var(--paper);border-radius:50%;margin-right:-5px;vertical-align:middle}.shortcuts{display:flex;justify-content:space-between;margin:5px 1px 0}.shortcuts button{display:grid;justify-items:center;gap:6px;font-size:12px;min-width:40px}.zone svg{width:21px;height:21px}.zone .selected{color:var(--blue)}.composer{display:flex;gap:14px;padding:12px 14px;border-radius:15px;margin:12px;background:var(--paper);color:var(--sub);font-size:14px}.zone article{background:var(--paper);margin:10px 0;padding:15px;overflow-wrap:anywhere}.zone article .face{width:39px;height:39px;font-size:16px}.zone article b{font-weight:550}.zone article p{white-space:pre-wrap;margin:10px 0;font-size:15px;line-height:1.65}.zone article>.line:first-child b,.remark b,.likers{color:#496589}.dark .zone article b,.dark .likers{color:#99c9ff}.toolsPost{margin:12px 0 9px;gap:20px}.toolsPost button{min-width:23px;min-height:27px}.commentBox{margin-top:12px;gap:8px}.zone article .commentBox .face{width:26px;height:26px;font-size:12px}.commentBox input{flex:1;background:var(--bg);border-radius:16px;padding:7px 12px;font-size:13px}.commentBox button{font-size:13px}.remark{display:flow-root;overflow-wrap:anywhere}.remark .more29{float:right;min-width:32px;min-height:28px;margin:-4px 0 0 6px;color:var(--sub);font-size:11px;letter-spacing:1px}.remark,.likers{font-size:13px;padding:3px 0}.likers svg{width:15px;height:15px}.postPic{display:block;max-width:100%;max-height:340px;border-radius:9px;object-fit:contain}.emptyZone{color:var(--sub);text-align:center;padding:42px 0;font-size:13px}.emptyZone svg{width:38px;height:38px;stroke-width:1.2;opacity:.6}.draftBox textarea{margin:12px 0}.zone>.row{padding-left:16px}
+.head42 b{grid-column:2}.head42 [hidden],.tile42[hidden],#phone .film32 .choose42 input[type=hidden],.film32 .err32:empty{display:none!important}
+.tools42{display:flex;align-items:center;justify-content:space-between;color:var(--sub);font-size:13px}.tools42 button{background:#685bdc;color:white;padding:8px 16px}.tiles42{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}.tile42:only-child{grid-column:1/-1}.tile42:only-child .art42{aspect-ratio:2.3}.tile42{position:relative;min-width:0;display:grid;grid-template-columns:100%}
+.tile42>button:first-child{display:block;text-align:left;background:var(--paper);color:var(--ink);border-radius:17px;overflow:hidden;padding:3px 3px 10px;box-shadow:0 3px 10px #3933770b}
+.tile42 [aria-pressed=true]{outline:2px solid #8271ef;outline-offset:-1px}.tile42 strong,.tile42 small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:9px 36px 0 8px;font-size:14px}.film32 .tile42 small{margin:2px 36px 0 8px;font-size:11px}.pen42{position:absolute;right:1px;bottom:4px;width:39px;height:44px;color:#8271ef;display:grid;place-items:center}.art42{display:block;position:relative;aspect-ratio:1.62;border-radius:14px;overflow:hidden;color:hsl(var(--h) 48% 60%);background:linear-gradient(140deg,hsl(var(--h) 72% 80%),hsl(calc(var(--h) + 55) 92% 90%))}.art42 img,.art42 svg{width:100%;height:100%;object-fit:cover;object-position:center 33%}.art42 b{position:absolute;left:6px;top:6px;background:#5345bfef;color:white;font-size:11px;border-radius:20px;padding:4px 8px}.reset42{background:var(--paper);color:#8271ef;border-radius:12px;font-size:13px;padding:9px}.choose42>div{display:flex;flex-wrap:wrap;gap:6px;max-height:140px;overflow:auto;padding:2px}.choose42 b{display:block;margin-bottom:6px;font-size:12px;color:var(--sub)}.choose42 button{max-width:100%;overflow-wrap:anywhere;font-size:13px;padding:8px 11px;border-radius:14px;background:var(--paper);color:var(--ink);border:1px solid #8d84ba44}.choose42 [aria-pressed=true]{color:white;background:#695ddb}.tune42 summary{font-size:12px;color:var(--sub);cursor:pointer}.tune42 label{margin-top:9px}
 .tabs41{display:flex;gap:3px;border-radius:16px;background:var(--paper);padding:4px;margin:0 0 14px}.tabs41 button{color:var(--sub);flex:1;border-radius:12px;font-size:14px;padding:9px 0;font-weight:600}.tabs41 .sel41{color:white;background:#53548f;box-shadow:0 3px 8px #35367929}.album32 .hero32{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(123deg,#36375b,#725f97 62%,#d28a9a);padding:18px 19px;border-radius:23px;box-shadow:0 8px 16px #35255717}.album32 .hero32:before,.album32 .hero32:after{content:'';position:absolute;z-index:-1;width:106px;height:134px;right:-9px;top:9px;border:5px solid #fffe;border-bottom-width:17px;border-radius:8px;transform:rotate(13deg);background:radial-gradient(circle at 68% 25%,#fff1c5 0 9%,transparent 10%),linear-gradient(145deg,transparent 56%,#866397 57%),linear-gradient(36deg,#b3859e 42%,transparent 43%),linear-gradient(#d69aaf,#fbd5af)}.album32 .hero32:before{transform:rotate(-8deg);right:16px;top:22px;opacity:.45}.album32 .hero32 .act32{width:auto;padding:9px 15px;background:#ffffffeb;color:#514370}.album32 .hero32 h1{font-size:23px}.grid41{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.card41,.note41{padding:15px 13px;border-radius:19px;background:var(--paper);text-align:left;display:grid;gap:5px;min-width:0;box-shadow:0 3px 12px #22174808}.card41 small,.note41 small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card41 i{display:grid;place-items:center;width:37px;height:37px;font:23px Georgia;border-radius:13px;background:#ede8ff;color:#7653ae;margin-bottom:7px}.card41:nth-child(3n+2) i{color:#ae5a71;background:#ffe5ed}.card41:nth-child(3n) i{color:#277870;background:#d7f2ec}.card41 strong{font-size:15px}.album32 .tiles32{gap:6px}.album32 .tiles32 button{border-radius:13px}.role41{background:var(--paper);padding:12px;border-radius:16px;display:grid;gap:9px;margin:8px 0;min-width:0}.role41 input,.role41 select,.role41 textarea{background:var(--bg)}.cast41,.cast41>*{min-width:0}.film32 .pair32{grid-template-columns:repeat(2,minmax(0,1fr))}.film32 details>summary{font-size:14px;padding:5px 0}.film32 .role41 textarea{font-size:13px!important}.postDraw41{display:block;background:linear-gradient(105deg,#625c9c,#ae719b);color:white;padding:13px;border-radius:16px;width:100%;font-weight:600}.remark .reply41{display:block;text-align:left;line-height:1.6;overflow-wrap:anywhere;width:calc(100% - 38px);font-size:13px}.reply41 span,.reply41 small{color:var(--sub)}.target41:not([hidden]){display:block;background:var(--bg);color:var(--blue);border-radius:12px;font-size:12px;padding:6px 12px;margin-top:7px;max-width:100%;overflow-wrap:anywhere}.zone .commentBox input{min-width:0}
 
 .hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.profiles39{border-radius:14px;background:var(--paper);padding:12px}.profiles39 summary{cursor:pointer;font-weight:600;color:#2881ee;overflow-wrap:anywhere}.profiles39[open] summary{margin-bottom:12px}.profiles39 .film32{background:var(--bg);padding:8px;border-radius:10px}.film32 #alphaBox39 small{margin-top:6px}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}#phone .film32 .remember34{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}#phone #remember33{padding:0!important;margin:0!important;border:0!important;box-sizing:border-box;position:relative}#phone #remember33:before{position:absolute;left:2px;top:2px;margin:0}#phone .film32 #relayBox33>*{margin-bottom:9px}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.bar38{display:flex;align-items:center;justify-content:space-between;padding:5px 2px}.erase38{color:#ee4259;font-weight:600;padding:8px 12px}.erase38:disabled{opacity:.4}.tiles32 .pick38{position:relative}.pick38 span{position:absolute;right:6px;bottom:6px;display:grid;place-items:center;border:2px solid white;border-radius:50%;width:23px;height:23px;background:#0003;color:white;font-size:14px;font-weight:bold;box-shadow:0 1px 4px #0003}.pick38[aria-pressed=true] span{background:#167cf5}.pick38[aria-pressed=true] img{opacity:.65;transform:scale(.92);border-radius:8px}.album32 .center button{padding:10px}
