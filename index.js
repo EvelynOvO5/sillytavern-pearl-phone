@@ -3158,8 +3158,8 @@ function parseCss43(raw){
  if(typeof raw!=='string'||raw.length>20000)throw Error('CSS 最多 20000 字');
  const text=raw.replace(/\/\*[\s\S]*?\*\//g,'').trim();
  if(!text)return [];
- const safe=text.replace(/url\(\s*(['"]?)\/user\/images\/Sealphone\/sp_[a-z0-9_]+\.png\1\s*\)/gi,'');
- if(/[\\]|@(?:import|font-face|namespace)|\b(?:url|image|image-set|cross-fade|element|paint|attr|src)\s*\(/i.test(safe))throw Error('请用「上传贴图」插入本地图片，不支持外链或导入');
+ const safe=text.replace(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^\s()'"]+))\s*\)/gi,(m,a,b,c)=>link47(a||b||c)?'':m);
+ if(/[\\]|@(?:import|font-face|namespace)|\b(?:url|image|image-set|cross-fade|element|paint|attr|src)\s*\(/i.test(safe))throw Error('请使用 HTTPS 图片直链或上传贴图，不支持导入外部样式');
  if(!text.endsWith('}')||text.split('{').length!==text.split('}').length)throw Error('请检查 CSS 大括号');
  const sheet=new CSSStyleSheet();
  sheet.replaceSync(text);
@@ -3185,7 +3185,7 @@ function parseCss43(raw){
   if(r.type!==1||r.cssRules?.length)throw Error('请用独立的气泡规则、@keyframes、@media 或 @supports');
   const selectors=r.selectorText.split(',').map(sel=>{
    const key=sel.trim().replace(/\s+/g,' ');
-   if(!/^(?:\.(?:char|mine) )?\.bubble(?:\.translated|\.open|\.expanded|:hover|:active|:focus(?:-visible)?|\[aria-expanded="(?:true|false)"\])*(?: [.]((?:translation|zh43|original|quoted)))?(?:::{0,1}(?:before|after))?$/.test(key)&&!/^\.(translation|zh43|original|quoted)(?:::(?:before|after))?$/.test(key))throw Error('请用 .char .bubble、.mine .bubble、.bubble、.original 或 .translation');
+   if(!/^(?:\.(?:char|mine) )?\.bubble(?:\.translated|\.open|\.expanded|:hover|:active|:focus(?:-visible)?|\[aria-expanded="(?:true|false)"\])*(?: [.]((?:translation|zh43|original|quoted|deco47-\d+)))?(?:::{0,1}(?:before|after))?$/.test(key)&&!/^\.(translation|zh43|original|quoted)(?:::(?:before|after))?$/.test(key))throw Error('请用 .char .bubble、.mine .bubble、.bubble、.original 或 .translation');
    return '.__SCOPE45__ '+(key.startsWith('.bubble')||/^\.(char|mine) /.test(key)?key.replace('.bubble','.bubble.text43'):'.bubble.text43 '+key)
   });
   return selectors.join(',')+'{'+declarations(r.style)+'}'
@@ -3197,6 +3197,21 @@ function paintCss43(container,rules){
  const scope=container.dataset.scope45||('spbubble'+(++scope45)+'_');
  container.dataset.scope45=scope;container.classList.add(scope);
  let style=container.querySelector('style[data-bubble45]');
+ const layers=new Map();
+ for(const rule of rules)for(const [,side,id] of rule.matchAll(/__SCOPE45__ (?:\.(mine|char) )?\.bubble\.text43 \.deco47-(\d+)\b/g)){
+  if(!layers.has(id))layers.set(id,new Set());
+  layers.get(id).add(side||'both')
+ }
+ for(const el of container.querySelectorAll('.tag47'))if(!layers.has(el.dataset.layer))el.remove();
+ if(layers.size)for(const bubble of container.querySelectorAll('.bubble.text43')){
+  const side=bubble.closest('.mine')?'mine':'char';
+  for(const [id,sides] of layers){
+   const old=bubble.querySelector('.deco47-'+id);
+   if(!sides.has(side)&&!sides.has('both')){old?.remove();continue}
+   if(old)continue;
+   const el=document.createElement('span');el.className='tag47 deco47-'+id;el.dataset.layer=id;el.setAttribute('aria-hidden','true');bubble.append(el)
+  }
+ }
  if(!rules.length){style?.remove();return}
  if(!style){style=document.createElement('style');style.dataset.bubble45='';container.append(style)}
  style.textContent=rules.join('\n').replaceAll('__SCOPE45__',scope)
@@ -3205,47 +3220,139 @@ function dress43(log,raw){
  if(!log||!raw)return;
  try{paintCss43(log,parseCss43(raw))}catch{}
 }
-function upload46(ui,box,kind,done){
- const file=document.createElement('input'),session=ui.api.session,btn=box.querySelector('[data-do="'+(kind==='frame'?'import46':'sticker45')+'"]'),note=box.querySelector('.note46');
- file.type='file';file.accept='image/png,image/jpeg,image/webp';
- file.onchange=async()=>{
-  const f=file.files[0],active=()=>box.isConnected&&session===ui.api.session;
-  if(!f||!active())return;
-  let img;
+let assetSeq47=0;
+function asset47(path){
+ return photo32(path)||(typeof path==='string'&&/^\/user\/images\/Sealphone\/sp_(frame|deco)_[a-z0-9_]+\.gif$/.test(path)?path:'')
+}
+function link47(value){
+ if(asset47(value))return value;
+ if(!/^https:\/\/[^\s"'<>\\{}]+$/i.test(value))return '';
+ try{
+  const url=new URL(value);
+  return url.hostname&&!url.username&&!url.password?url.href:''
+ }catch{return ''}
+}
+async function saveAsset47(f,kind,active){
+ if(f.size>12582912||!/^image\/(gif|png|jpeg|webp)$/.test(f.type))throw Error('请选择 12 MB 内的 PNG、JPG、WebP 或 GIF');
+ const gif=f.type==='image/gif';
+ let data;
+ if(gif){
+  if(!/^GIF8[79]a$/.test(await f.slice(0,6).text()))throw Error('GIF 文件无效');
+  data=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('读取 GIF 失败'));reader.readAsDataURL(f)
+  })
+ }else{
+  const img=await createImageBitmap(f);
   try{
-   btn.disabled=true;note.textContent='正在保存…';
-   if(f.size>12582912||!['image/png','image/jpeg','image/webp'].includes(f.type))throw Error('请选择 12 MB 内的 PNG、JPG 或 WebP');
-   img=await createImageBitmap(f);
    const canvas=document.createElement('canvas'),ratio=Math.min(1,(kind==='frame'?1024:512)/Math.max(img.width,img.height));
    canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-   const {saveBase64AsFile}=await import('/scripts/utils.js');
-   if(!active())return;
-   const path=await saveBase64AsFile(canvas.toDataURL('image/png').split(',')[1],'Sealphone','sp_'+kind+'_'+Date.now(),'png');
-   if(!photo32(path))throw Error('图片保存失败');
-   if(active())done(path,note)
-  }catch(e){note.textContent='上传未完成 · '+e.message}
-  finally{img?.close();btn.disabled=false}
+   data=canvas.toDataURL('image/png').split(',')[1]
+  }finally{img.close()}
+ }
+ const {saveBase64AsFile}=await import('/scripts/utils.js');
+ if(!active())return;
+ const path=await saveBase64AsFile(data,'Sealphone','sp_'+kind+'_'+Date.now()+'_'+(++assetSeq47),gif?'gif':'png');
+ if(!asset47(path))throw Error('图片保存失败');
+ return path
+}
+function upload46(ui,box,kind,done){
+ const file=document.createElement('input'),session=ui.api.session,btn=box.querySelector('[data-do="'+(kind==='frame'?'import46':'sticker45')+'"]'),note=box.querySelector('.note46');
+ file.type='file';file.accept='image/png,image/jpeg,image/webp,image/gif';file.multiple=kind==='deco';
+ file.onchange=async()=>{
+  const active=()=>box.isConnected&&session===ui.api.session,failed=[];
+  btn.disabled=true;
+  try{
+   for(const f of Array.from(file.files)){
+    if(!active())return;
+    note.textContent='正在保存…';
+    try{
+     const path=await saveAsset47(f,kind,active);
+     if(active())done(path,note)
+    }catch(e){failed.push(f.name+' · '+e.message)}
+   }
+   if(failed.length)note.textContent=failed.join('，')
+  }finally{btn.disabled=false}
  };
  openPicker(file,ui.root)
 }
-function sticker45(ui,box,input){
- upload46(ui,box,'deco',(path,note)=>{
-  const row=document.createElement('div');
-  row.className='asset46';
-  row.innerHTML='<img src="'+path+'" alt=""><input readonly aria-label="贴图 CSS 地址"><button type="button">插入</button>';
-  const url=row.querySelector('input');
-  url.value='url("'+path+'")';url.onclick=()=>url.select();
-  row.querySelector('button').onclick=()=>{
-   if(input.value.length+url.value.length>20000){note.textContent='CSS 最多 20000 字';return}
+const sliders47=[['size','大小',4,160,32,'px'],['x','左右',-50,150,100,'%'],['y','上下',-100,200,0,'%'],['turn','旋转',-180,180,0,'deg']];
+const tools47='<section class="film32 layers47"><div class="save44"><input type="url" id="link47" placeholder="粘贴 https:// 图片直链" aria-label="贴图链接"><button class="act32" data-do="add47">添加图链</button></div><button class="act32" data-do="sticker45">上传贴图 · 可多选</button><small class="note46" role="status">可直接写 CSS url("https://…")。外链由浏览器向图床加载，请用可信图源。</small><div class="tray46"></div><div class="film32 adjust47" hidden><div class="sides47"><button data-do="side47-char">对方</button><button data-do="side47-mine">自己</button><button data-do="side47-both">双方</button><button data-do="drop47">移除</button></div><div class="tune46">'+sliders47.map(([key,title,min,max])=>'<label>'+title+'<input type="range" id="'+key+'47" min="'+min+'" max="'+max+'"><output></output></label>').join('')+'</div><input readonly aria-label="贴图 CSS 地址" class="url47"><button class="act32" data-do="insert47">在 CSS 光标处插入地址</button></div></section>';
+function layers47(box,input){
+ const get=s=>box.querySelector(s),tray=get('.layers47 .tray46'),panel=get('.adjust47'),note=get('.note46'),url=get('.url47');
+ let id=0,items=[],selected;
+ function scan(){
+  const clean=input.value.replace(/\/\*[\s\S]*?\*\//g,m=>' '.repeat(m.length));
+  items=[];
+  for(const m of clean.matchAll(/^(?:\.(char|mine) )?\.bubble \.deco47-(\d+) *\{([^{}]*)\}/gm)){
+   const src=link47(m[3].match(/background-image:\s*url\("([^"]+)"\)/)?.[1]||'');
+   if(src)items.push({id:+m[2],side:m[1]||'both',src,start:m.index,block:input.value.slice(m.index,m.index+m[0].length)})
+  }
+  selected=items.find(x=>x.id===id)||items.at(-1);id=selected?.id||0
+ }
+ function sync(){
+  scan();panel.hidden=!selected;tray.replaceChildren();
+  for(const item of items){
+   const b=document.createElement('button'),img=document.createElement('img');
+   b.dataset.do='pick47-'+item.id;b.setAttribute('aria-pressed',String(item===selected));
+   img.alt='贴图 '+item.id;img.referrerPolicy='no-referrer';img.onerror=()=>{if(item===selected)note.textContent='图片加载失败，请检查图链或改用上传。'};img.src=item.src;b.append(img);tray.append(b)
+  }
+  if(!selected)return;
+  const b=tray.querySelector('[aria-pressed=true]');tray.scrollLeft=b.offsetLeft-tray.clientWidth/2+27;
+  url.value='url("'+selected.src+'")';url.onclick=()=>url.select();
+  for(const el of panel.querySelectorAll('[data-do^=side47-]'))el.setAttribute('aria-pressed',String(el.dataset.do==='side47-'+selected.side));
+  for(const [key,,,,fallback,unit] of sliders47){
+   const bar=get('#'+key+'47');bar.value=selected.block.match(new RegExp('--sp-'+key+':\\s*(-?\\d+)'))?.[1]||fallback;
+   bar.nextElementSibling.textContent=bar.value+(unit==='deg'?'°':unit)
+  }
+ }
+ function write(text,sliding=false){
+  if(text.length>20000){note.textContent='CSS 最多 20000 字';sync();return}
+  input.value=text;
+  if(sliding){scan();input.dispatchEvent(new Event('slide47'))}
+  else input.dispatchEvent(new Event('input'))
+ }
+ function replace(block,sliding){
+  write(input.value.slice(0,selected.start)+block+input.value.slice(selected.start+selected.block.length),sliding)
+ }
+ function add(src){
+  if(!src){note.textContent='请填写 HTTPS 图片直链';return}
+  const side=selected?.side||'char';
+  id=items.reduce((n,x)=>Math.max(n,x.id),0)+1;
+  const count=items.filter(x=>x.side===side||side==='both'||x.side==='both').length;
+  const positions=[[100,0],[0,100],[0,0],[100,100],[50,0],[50,100]];
+  const [x,y]=positions[count%positions.length];
+  const props=sliders47.map(([key,,,,v,unit])=>'--sp-'+key+': '+(key==='x'?x:key==='y'?y:v)+unit+';').join(' ');
+  note.textContent='选缩略图单独调整。可复制下方地址，也可直接编辑 CSS。';
+  write(input.value.trimEnd()+'\n'+(side==='both'?'':'.'+side+' ')+'.bubble .deco47-'+id+' {\n  background-image: url("'+src+'");\n  '+props+'\n}\n')
+ }
+ for(const [key,,,,,unit] of sliders47){
+  const bar=get('#'+key+'47');
+  bar.oninput=()=>{
+   if(!selected)return;
+   bar.nextElementSibling.textContent=bar.value+(unit==='deg'?'°':unit);
+   const re=new RegExp('--sp-'+key+':[^;}]*;?'),prop='--sp-'+key+': '+bar.value+unit+';';
+   replace(re.test(selected.block)?selected.block.replace(re,prop):selected.block.slice(0,-1)+'\n  '+prop+'\n}',true)
+  }
+ }
+ function action(k){
+  if(k==='add47'){const field=get('#link47'),src=link47(field.value.trim());add(src);if(src)field.value=''}
+  if(k.startsWith('pick47-')){id=Number(k.slice(7));sync()}
+  if(!selected)return;
+  if(k==='insert47'){
    const pos=input.selectionStart;
+   if(input.value.length+url.value.length>20000){note.textContent='CSS 最多 20000 字';return}
    input.setRangeText(url.value,pos,pos,'end');input.focus();input.dispatchEvent(new Event('input'))
-  };
-  note.before(row);note.textContent='点地址可复制，插入只添加 url(...)。关闭前请将需要的地址写入 CSS。'
- })
+  }
+  if(k==='drop47')replace('');
+  if(k.startsWith('side47-'))replace((k==='side47-both'?'':'.'+k.slice(7)+' ')+selected.block.slice(selected.block.indexOf('.bubble')))
+ }
+ return {sync,action,add}
 }
+
+
 function fit46(r){
  const clamp=(v,min,max,d)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
- return {src:photo32(r?.src),scale:clamp(r?.scale,40,220,120),x:clamp(r?.x,-75,75,0),y:clamp(r?.y,-75,75,0)}
+ return {src:asset47(r?.src),scale:clamp(r?.scale,40,220,120),x:clamp(r?.x,-75,75,0),y:clamp(r?.y,-75,75,0)}
 }
 function transform46(r){return 'translate('+r.x+'%,'+r.y+'%) scale('+r.scale/100+')'}
 function framed46(owner,html){
@@ -3254,10 +3361,10 @@ function framed46(owner,html){
  return r.src?'<span class="framed46">'+html+'<img class="ring46" draggable="false" alt="" src="'+r.src+'" style="transform:'+transform46(r)+'"></span>':html
 }
 function frameEditor46(ui,owner){
- const c=ui.context(),lib=()=>Array.isArray(c.extensionSettings.sealFrames46)?c.extensionSettings.sealFrames46.filter(photo32):[];
+ const c=ui.context(),lib=()=>Array.isArray(c.extensionSettings.sealFrames46)?c.extensionSettings.sealFrames46.filter(asset47):[];
  let r=fit46(owner.frame46),list=[...new Set(['',r.src,...lib()])];
  const drafts=new Map(),sliders=[['scale','大小',40,220],['x','左右',-75,75],['y','上下',-75,75]];
- const box=popup(ui,'头像框','<div class="film32 frames46"><div class="stage46"><span class="framed46">'+ui.$('.bigFace .face').outerHTML+'<img class="ring46" alt="" hidden></span></div><div class="tray46"></div><div class="tune46">'+sliders.map(([key,title,min,max])=>'<label>'+title+'<input type="range" id="'+key+'46" min="'+min+'" max="'+max+'"><output></output></label>').join('')+'</div><div class="pair32"><button data-do="import46" class="act32 blue32">导入头像框</button><button class="act32" data-do="reset46">复位</button></div><small class="note46" role="status">建议用透明 PNG 或 WebP。导入后跨卡共用，点完成只更改当前头像。</small></div>','完成',(k,q,close)=>{
+ const box=popup(ui,'头像框','<div class="film32 frames46"><div class="stage46"><span class="framed46">'+ui.$('.bigFace .face').outerHTML+'<img class="ring46" alt="" hidden></span></div><div class="tray46"></div><div class="tune46">'+sliders.map(([key,title,min,max])=>'<label>'+title+'<input type="range" id="'+key+'46" min="'+min+'" max="'+max+'"><output></output></label>').join('')+'</div><div class="pair32"><button data-do="import46" class="act32 blue32">导入头像框</button><button class="act32" data-do="reset46">复位</button></div><small class="note46" role="status">支持动态 GIF、透明 PNG 和 WebP。导入后跨卡共用，点完成只更改当前头像。</small></div>','完成',(k,q,close)=>{
   if(k==='import46')return upload46(ui,box,'frame',(path,note)=>{
    c.extensionSettings.sealFrames46=[path,...lib()];c.saveSettingsDebounced();
    list.splice(1,0,path);select(path);note.textContent='已存入头像框库，取消试戴也会保留。'
@@ -3321,10 +3428,11 @@ function customize43(ui){
  let list=bubbleShelf44(c),pending=null;
  const box=popup(ui,'气泡外观','<div class="film32"><div class="preview43"><div class="msg char"><button data-do="toggle45" class="bubble text43" aria-expanded="false"><span class="original">Listen together?</span><span class="zh43 translation" hidden>今晚一起听歌吗？</span></button></div><div class="msg mine"><button class="bubble text43"><span class="original">好呀，你来选歌。</span></button></div></div><small class="tip45">点英文气泡预览翻译效果</small>'+
   '<section class="library44"><b>我的气泡</b><div class="choices44"></div><div class="save44"><input id="name44" maxlength="48" aria-label="预设名称" placeholder="给这套气泡起个名字"><button class="act32" data-do="store44">存入预设</button></div><small role="status" id="note44"></small></section>'+
-  '<div class="film32"><button class="act32" data-do="sticker45">上传贴图</button><small class="note46" role="status">上传后可复制图片地址，位置、大小和动画由 CSS 自由控制。</small></div>'+
-  '<label>自定义 CSS · 仅当前好友<textarea id="css43" rows="10" maxlength="20000" spellcheck="false" placeholder=".char .bubble { color: #785276; }">'+ui.esc(f.css43||'')+'</textarea></label><small>.char .bubble 对方　.mine .bubble 我<br>.bubble 双方。.original 原文　.translation 译文<br>.bubble.translated 展开状态。支持 ::before、::after、@keyframes 和媒体查询。仅限文字气泡与本地贴图。</small><div class="pair32"><button class="act32" data-do="example43">载入示例</button><button class="act32" data-do="clear43">恢复默认</button></div><small class="err32" role="status"></small></div>','应用',(k,q,close)=>{
+  tools47+
+  '<label>自定义 CSS · 仅当前好友<textarea id="css43" rows="10" maxlength="20000" spellcheck="false" placeholder=".char .bubble { color: #785276; }">'+ui.esc(f.css43||'')+'</textarea></label><small>.char .bubble 对方　.mine .bubble 我<br>.bubble 双方。.original 原文　.translation 译文<br>.bubble.translated 展开状态。支持 ::before、::after、@keyframes 和媒体查询。支持 HTTPS 图片直链。</small><div class="pair32"><button class="act32" data-do="example43">载入示例</button><button class="act32" data-do="clear43">恢复默认</button></div><small class="err32" role="status"></small></div>','应用',(k,q,close)=>{
   if(k==='toggle45'){flip45(q('.preview43 .char button'));return}
-  if(k==='sticker45')return sticker45(ui,box,input);
+  if(k==='sticker45')return upload46(ui,box,'deco',layers.add);
+  if(/^(?:add47|drop47|insert47|pick47-|side47-)/.test(k))return layers.action(k);
   if(/^load44-\d+$/.test(k)){
    const item=list[Number(k.slice(7))];if(!item)return;
    input.value=item.css;name.value=item.name;reset();preview();return
@@ -3361,11 +3469,13 @@ function customize43(ui){
   get('.choices44').innerHTML=list.map((x,i)=>'<button data-do="load44-'+i+'">'+ui.esc(x.name)+'</button>').join('');
   highlight()
  }
- function preview(){
-  highlight();
+ function preview(sliding=false){
+  if(!sliding)layers.sync();highlight();
   try{paintCss43(get('.preview43'),parseCss43(input.value));err.textContent='';return true}
   catch(e){err.textContent=e.message;return false}
  }
+ const layers=layers47(box,input);
+ input.addEventListener('slide47',()=>{reset();preview(true)});
  name.value=list.find(x=>x.css===input.value.trim())?.name||'';
  name.oninput=()=>{reset();highlight()};input.oninput=()=>{reset();preview()};
  reset();chips();preview()
@@ -3863,6 +3973,16 @@ nav button{font-size:11px;display:grid;justify-items:center;gap:2px}
 .msg{display:flex;gap:9px;margin:14px 0;align-items:flex-start}
 .mine{flex-direction:row-reverse}
 .msg .face{width:36px;height:36px;font-size:14px}
+.tag47{position:absolute;left:var(--sp-x,100%);top:var(--sp-y,0%);width:var(--sp-size,32px);height:var(--sp-size,32px);transform:translate(-50%,-50%) rotate(var(--sp-turn,0deg));background:center/contain no-repeat;pointer-events:none!important;z-index:2}
+#phone .adjust47[hidden],.layers47 .tray46:empty{display:none}
+.sides47{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--paper)}
+#phone .sides47 button{flex:1;border-radius:10px;padding:8px 0;font-size:14px}
+.sides47 button[aria-pressed=true]{background:#287ff3;color:white}
+.sides47 button:last-child{color:#ec5361}
+.layers47 .tray46{position:relative}
+#phone .layers47 .url47{font-size:12px}
+#phone .film32:has(>.layers47)>.preview43{position:sticky;top:42px;z-index:3;padding:26px 28px;background:var(--bg)}
+#phone .film32:has(>.layers47)>.preview43 .msg{overflow:visible;margin-block:12px}
 .text43{position:relative;overflow:visible;isolation:isolate}.text43::before,.text43::after,.text43 *::before,.text43 *::after{pointer-events:none!important}.text43 .zh43[hidden]{display:none!important}.film32 .preview43{padding:16px 20px;max-height:235px}.film32 .preview43 .mine{justify-content:flex-start}.film32 small.tip45{margin:-6px 0 0;text-align:center}
 .framed46{position:relative;display:inline-flex;flex:none;vertical-align:middle;pointer-events:none}
 #phone .framed46 .ring46{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;pointer-events:none;border-radius:0;z-index:1}
