@@ -318,14 +318,27 @@ function studio32(ui){
  ui.root.addEventListener('input',e=>{
   if(e.target.id==='styleNeg32'&&$('#negative32'))$('#negative32').value=e.target.value.trim()||cfg(api.session.state).negative
  });
- function album(head,btn){
-  const a=api.session,s=a.state,all=(s.album32||[]).filter(x=>photo32(x.src));
+ function grid38(a){
+  const all=(a.state.album32||[]).filter(x=>photo32(x.src));
   const hidden=all.filter(x=>x.hidden37),trash=a.trash37=!!(a.trash37&&hidden.length);
   const list=trash?hidden:all.filter(x=>!x.hidden37);
-  library(s);
   const count=12,page=a.page37=Math.min(a.page37||0,Math.max(0,Math.ceil(list.length/count)-1));
+  return {hidden,trash,list,page,count,tiles:list.slice(page*count,(page+1)*count)}
+ }
+ function album(head,btn){
+  const a=api.session,s=a.state,{hidden,trash,list,page,count,tiles}=grid38(a);
+  library(s);
+  const picks=a.picks38;
   const nav=(page?btn('prev32','‹ 上一页','link'):'')+(list.length>count?'<span> '+(page+1)+' / '+Math.ceil(list.length/count)+' </span>':'')+((page+1)*count<list.length?btn('next32','下一页 ›','link'):'');
-  return head('home','相册',btn('nai32','设置','link'))+'<div class="scroll album32"><div class="hero32"><small>NOVELAI　/　'+list.length+' 张</small><h1>'+(trash?'已移除':'我的照片')+'</h1>'+(trash?btn('trash37','返回相册','act32'):btn('new32','＋  创作照片','act32'))+'</div><small>'+(trash?'原图仍占用空间，点开可恢复或永久删除。':jobs?'正在处理 '+jobs+' 张…':mode32(s)==='off'?'配图已关闭 · 右上角设置开启':'当前线路 · 点开照片可编辑提示词或保存原图')+'</small>'+(!trash&&hidden.length?btn('trash37','已移除 · '+hidden.length+'　›','row link'):'')+'<div class="tiles32">'+list.slice(page*count,(page+1)*count).map(x=>btn('art32:'+x.src,'<img loading="lazy" src="'+x.src+'" alt="查看照片">')).join('')+'</div>'+(!list.length?'<p class="center muted">生成的照片会自动放在这里</p>':'<div class="center">'+nav+'</div>')+'</div>'
+  const title=picks?'已选 '+picks.size+' 张':'相册';
+  const right=picks?btn('select38','取消','link'):(list.length?btn('select38','选择','link'):'')+btn('nai32','设置','link');
+  const hero=picks?'<div class="bar38">'+btn('page38',tiles.every(x=>picks.has(x.src))?'取消本页':'全选本页','link')+btn('manage38',trash?'恢复或删除':'删除','erase38',picks.size?'':'disabled')+'</div>':'<div class="hero32"><small>NOVELAI　/　'+list.length+' 张</small><h1>'+(trash?'已移除':'我的照片')+'</h1>'+(trash?btn('trash37','返回相册','act32'):btn('new32','＋  创作照片','act32'))+'</div><small>'+(trash?'原图仍占用空间，点开可恢复或永久删除。':jobs?'正在处理 '+jobs+' 张…':mode32(s)==='off'?'配图已关闭 · 右上角设置开启':'当前线路 · 点开照片可编辑提示词或保存原图')+'</small>'+(!trash&&hidden.length?btn('trash37','已移除 · '+hidden.length+'　›','row link'):'')+'';
+  const grid=tiles.map(x=>{
+   const on=picks?.has(x.src);
+   const mark=picks?'<span aria-hidden="true">'+(on?'✓':'')+'</span>':'';
+   return btn('art32:'+x.src,'<img loading="lazy" src="'+x.src+'" alt="'+(picks?'选择照片':'查看照片')+'">'+mark,picks?'pick38':'',picks?'aria-pressed="'+on+'"':'')
+  }).join('');
+  return head(picks?'select38':'home',title,right)+'<div class="scroll album32">'+hero+'<div class="tiles32">'+grid+'</div>'+(!list.length?'<p class="center muted">生成的照片会自动放在这里</p>':'<div class="center">'+nav+'</div>')+'</div>'
  }
  function shared37(state,src){
   return [state,...(state?.people||[]),...(state?.removed||[])].some(f=>
@@ -336,36 +349,53 @@ function studio32(ui){
   return shared37(a.state,src)||shared37(other,src)||other?.album32?.some(x=>x.src===src)
  }
  let removing37=false;
- function remove37(a,pic){
-  const src=photo32(pic.src),s=a.state;
-  if(!src||!s.album32.includes(pic)||removing37)return;
-  const used=used37(a,src,context().chatMetadata);
-  const info=used?'聊天、说说或另一条线路仍在使用这张照片。原图受保护。':'移出相册后可以恢复。永久删除将清除酒馆中的原图，无法撤销。其他对话或导入的存档若共用此图，也会失去它。';
-  popup(ui,pic.hidden37?'管理照片':'删除照片',wrap('<p>'+info+'</p>'+button('detach',pic.hidden37?'恢复到相册':'从相册移除')+(used?'':button('purge','永久删除原图','red7'))),'',async(k,q,close)=>{
-   if(removing37||!['detach','purge'].includes(k)||!s.album32.includes(pic)||!active(a))return;
-   if(k==='purge'&&used)return;
+ function remove37(a,input){
+  const batch=Array.isArray(input),s=a.state;
+  const pics=[...new Map((batch?input:[input]).filter(x=>photo32(x.src)&&s.album32.includes(x)).map(x=>[x.src,x])).values()];
+  if(!pics.length||removing37)return;
+  const restore=!!pics[0].hidden37,meta=context().chatMetadata;
+  const targets=pics.filter(x=>!used37(a,x.src,meta)),n=targets.length,protectedCount=pics.length-n;
+  const info=(protectedCount?protectedCount+' 张正被聊天、说说或另一条线路使用，永久删除时会跳过。':'')+
+   (n?'永久删除会清除酒馆原图，无法撤销。其他对话或备份共用的图片也将失效。':'')+
+   (restore?'':'移出相册可恢复，原图仍占空间。');
+  const label=restore?'恢复到相册':'从相册移除';
+  popup(ui,batch?'已选 '+pics.length+' 张':restore?'管理照片':'删除照片',wrap('<p>'+info+'</p>'+button('detach',label+(batch?' · '+pics.length+' 张':''))+(n?button('purge',batch?'永久删除 '+n+' 张原图':'永久删除原图','red7'):'')),'',async(k,q,close)=>{
+   if(removing37||!['detach','purge'].includes(k)||!active(a)||!pics.every(x=>s.album32.includes(x)))return;
+   const done=new Set();
+   let failed=0;
+   if(k==='purge'&&!n)return;
    removing37=true;
    try{
     if(k==='purge'){
      const control=q('[data-do="purge"]');
-     if(!control.dataset.confirm){control.dataset.confirm='1';control.textContent='确认永久删除';return}
+     if(!control.dataset.confirm){control.dataset.confirm='1';control.textContent='确认永久删除 '+n+' 张';return}
      control.disabled=true;control.textContent='正在检查…';
      await api.save();
      const data=await api.store?.verified?.(a.id);
      if(!control.isConnected||!active(a))return;
      const line=data?.[a.solo?'sealIndependent9':'pearlPhone1'];
-     if(!line?.album32?.some(x=>x.src===src)||used37(a,src,data)||shared37(line,src)){
-      close();notify('存档有变化或照片仍在使用，请同步后重试');return
+     if(!line){close();notify('存档有变化，请同步后重试');return}
+     for(const [i,pic] of targets.entries()){
+      const src=pic.src;
+      if(!control.isConnected||!active(a))break;
+      if(!line.album32?.some(x=>x.src===src)||used37(a,src,data)||shared37(line,src)||used37(a,src,context().chatMetadata))continue;
+      control.textContent='正在删除 '+(i+1)+' / '+n;
+      try{
+       const res=await fetch('/api/images/delete',{method:'POST',headers:context().getRequestHeaders(),body:JSON.stringify({path:src}),signal:AbortSignal.timeout(15000)});
+       if(res.ok||res.status===404&&(await res.text()).trim()==='File not found')done.add(src);
+       else failed++
+      }catch{failed++}
      }
-     control.textContent='正在删除…';
-     const res=await fetch('/api/images/delete',{method:'POST',headers:context().getRequestHeaders(),body:JSON.stringify({path:src}),signal:AbortSignal.timeout(15000)});
-     if(!res.ok&&!(res.status===404&&(await res.text()).trim()==='File not found'))throw Error();
-     if(!active(a)){notify('原图已删除，请回原对话移除相册记录');return}
+     if(!active(a)){notify('操作已中止，请在原对话检查相册');return}
+     s.album32=s.album32.filter(x=>!done.has(x.src))
+    }else for(const pic of pics){pic.hidden37=!restore;done.add(pic.src)}
+    if(batch)a.picks38=null;
+    close();repaint();
+    if(done.size)await api.save();
+    if(api.store?.status==='已就绪'){
+     const skipped=pics.length-done.size-failed;
+     notify((k==='purge'?'已永久删除':restore?'已恢复':'已移除')+' '+done.size+' 张'+(skipped?'，跳过 '+skipped+' 张':'')+(failed?'，失败 '+failed+' 张，请重试':''))
     }
-    if(k==='detach')pic.hidden37=!pic.hidden37;
-    else s.album32=s.album32.filter(x=>x.src!==src);
-    close();repaint();await api.save();
-    if(api.store?.status==='已就绪')notify(k==='purge'?'已永久删除原图':pic.hidden37?'已从相册移除':'已恢复到相册')
    }catch{close();notify('删除未完成，请检查酒馆连接后重试')}
    finally{removing37=false}
   })
@@ -473,6 +503,23 @@ function studio32(ui){
   if(desc)enqueue(a,m,cfg(a.state),desc,'',true).catch(e=>{if(active(a,m))notify(e.message)})
  };
  return {album,editor,action(k){
+  const session=api.session;
+  if(k==='select38'){
+   session.picks38=session.picks38?null:new Set();render();return true
+  }
+  if(session.picks38){
+   const picks=session.picks38,{tiles,list}=grid38(session);
+   if(k==='manage38'){remove37(session,list.filter(x=>picks.has(x.src)));return true}
+   if(k==='page38'||k.startsWith('art32:')){
+    const rows=k==='page38'?tiles:tiles.filter(x=>x.src===k.slice(6));
+    const drop=rows.every(x=>picks.has(x.src));
+    for(const x of rows)drop?picks.delete(x.src):picks.add(x.src);
+    const y=$?.('.album32')?.scrollTop;render();
+    if(y&&$('.album32'))$('.album32').scrollTop=y;
+    return true
+   }
+   if(!['prev32','next32'].includes(k))session.picks38=null
+  }
   if(k==='nai32'){if(!api.session.id)return notify('请先打开单人对话');setup().catch(()=>notify('设置打开失败'));return true}
   if(k==='new32'){editor();return true}
   if(k==='trash37'||k==='prev32'||k==='next32'){
@@ -1914,7 +1961,7 @@ async function mount(css){
  if(page==='chat'&&$('#log')&&$('#log').scrollHeight-$('#log').clientHeight-$('#log').scrollTop>100)return;
  }if(page==='cardView'){render();return}if(['chat','QQ','home','联系人','add'].includes(page)||p.hidden)render();else badge()}
  function badge(){let n=api.session.state.people.filter(f=>!f.mute&&!f.hidden).reduce((a,f)=>a+(f.unread||0),0);if(!n&&api.session.state.socialDot){orb.innerHTML=icon('phone')+'<b class="badge" style="padding:5px"></b>';return}orb.innerHTML=icon('phone')+(n?`<b class="badge">${n}</b>`:'')}
- function render(keepDraft=false){radio.check();const {card,state:s,id,me}=api.session,n=esc(s.note||s.person?.name||(id?'添加好友':'未选择角色')),u=esc(s.nick||me),last=s.log.at(-1),unread=s.unread?`<b class="badge">${s.unread}</b>`:'';
+ function render(keepDraft=false){radio.check();if(page!=='相册')api.session.picks38=null;const {card,state:s,id,me}=api.session,n=esc(s.note||s.person?.name||(id?'添加好友':'未选择角色')),u=esc(s.nick||me),last=s.log.at(-1),unread=s.unread?`<b class="badge">${s.unread}</b>`:'';
  const face=mine=>{let url=mine?s.self:s.other||(id&&s.person?.name===card?.name?'/thumbnail?type=avatar&file='+encodeURIComponent(card.avatar):'');return url?`<img class="face" alt="" src="${esc(url)}">`:`<span class="face">${esc(Array.from(mine?s.nick||me:s.person?.name||'＋')[0])}</span>`};
  if(page==='动态'&&!p.hidden&&s.socialDot){s.socialDot=false;api.save()}badge();p.className=(s.dark?'dark ':'')+(page==='home'?'home':'');p.style.setProperty('--wall',walls[s.wall]);p.style.setProperty('--size',(s.large?19:16)+'px');$('#status span').textContent=time();const look=appearance26(context()),wall=local26(look.wall);
  if(wall)p.style.setProperty('--wall','url("'+wall+'") center / cover no-repeat');
@@ -3165,7 +3212,8 @@ main{animation:enter .2s ease-out}
 .hero{height:auto;aspect-ratio:900/486;width:100%}.hero .cover{position:absolute;inset:0;overflow:hidden}.hero .cover img{display:block;width:100%;height:100%;object-fit:cover}.cropper #crop{height:auto;max-width:100%;object-fit:contain}.cropper .cut-cover{aspect-ratio:900/486;border-radius:9px}.cropper .cut-wallpaper{aspect-ratio:640/1120}.summary .online{color:#31976b;margin-top:4px}.summary p{margin:0;padding:11px 0;color:var(--sub);border-bottom:1px solid var(--line)}
 #phone .done{color:white;background:#0996ff;padding:6px 15px;font-size:14px;border-radius:18px;min-height:31px}.infoPage header:has(.done)>button:first-child{width:58px;text-align:left}.editSheet{padding:12px 16px 24px}.identity{display:flex;align-items:center;gap:14px;padding:6px 6px 2px}.identity .face{width:57px;height:57px;font-size:22px}.identity strong{font-size:19px}.identity small{margin-top:4px}.editSheet h4{margin:16px 6px 6px;font-weight:500}.editSheet>.card{border-radius:15px;padding:0 15px}.editLine{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:49px}.editLine span,.editLine b{font-size:14px;font-weight:500;flex:none}.editLine input:not([type=checkbox]){text-align:right;flex:1;font-size:15px}.editLine+.editLine,.editSheet details,.editSheet textarea+.editLine{border-top:1px solid var(--line)}.editSheet textarea{display:block;padding:12px 0;font-size:15px;line-height:1.5}.editSheet>small{display:block;margin:7px 6px;line-height:1.55}.editSheet details{padding:14px 0;font-size:14px}.editSheet summary{cursor:pointer}.editSheet details p{overflow-wrap:anywhere}.resetBox{text-align:center;margin-top:18px;font-size:14px}
 .zoneMode #status{background:#ebf5ff}.zoneMode.dark #status{background:#15212e}.zone{padding:0 0 14px;background:var(--bg)}.zoneHead{padding:0 16px 15px;background:linear-gradient(#ebf5ff,#f5faff 64%,var(--paper))}.dark .zoneHead{background:linear-gradient(#15212e,var(--paper))}.zoneHead>.line:first-child{height:40px;font-size:16px;gap:15px}.zoneHead>.line:first-child b{text-align:left}.zoneUser{padding:22px 0 15px;gap:13px}.zoneUser .face{width:64px;height:64px;font-size:25px;box-shadow:0 0 0 3px #ffffffb0}.zoneUser strong{font-size:19px}.zoneUser small{margin-top:4px}.friends img{width:18px;height:18px;object-fit:cover;border:1px solid var(--paper);border-radius:50%;margin-right:-5px;vertical-align:middle}.shortcuts{display:flex;justify-content:space-between;margin:5px 1px 0}.shortcuts button{display:grid;justify-items:center;gap:6px;font-size:12px;min-width:40px}.zone svg{width:21px;height:21px}.zone .selected{color:var(--blue)}.composer{display:flex;gap:14px;padding:12px 14px;border-radius:15px;margin:12px;background:var(--paper);color:var(--sub);font-size:14px}.zone article{background:var(--paper);margin:10px 0;padding:15px;overflow-wrap:anywhere}.zone article .face{width:39px;height:39px;font-size:16px}.zone article b{font-weight:550}.zone article p{white-space:pre-wrap;margin:10px 0;font-size:15px;line-height:1.65}.zone article>.line:first-child b,.remark b,.likers{color:#496589}.dark .zone article b,.dark .likers{color:#99c9ff}.toolsPost{margin:12px 0 9px;gap:20px}.toolsPost button{min-width:23px;min-height:27px}.commentBox{margin-top:12px;gap:8px}.zone article .commentBox .face{width:26px;height:26px;font-size:12px}.commentBox input{flex:1;background:var(--bg);border-radius:16px;padding:7px 12px;font-size:13px}.commentBox button{font-size:13px}.remark{display:flow-root;overflow-wrap:anywhere}.remark .more29{float:right;min-width:32px;min-height:28px;margin:-4px 0 0 6px;color:var(--sub);font-size:11px;letter-spacing:1px}.remark,.likers{font-size:13px;padding:3px 0}.likers svg{width:15px;height:15px}.postPic{display:block;max-width:100%;max-height:340px;border-radius:9px;object-fit:contain}.emptyZone{color:var(--sub);text-align:center;padding:42px 0;font-size:13px}.emptyZone svg{width:38px;height:38px;stroke-width:1.2;opacity:.6}.draftBox textarea{margin:12px 0}.zone>.row{padding-left:16px}
-.hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}#phone .film32 .remember34{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}#phone #remember33{padding:0!important;margin:0!important;border:0!important;box-sizing:border-box;position:relative}#phone #remember33:before{position:absolute;left:2px;top:2px;margin:0}#phone .film32 #relayBox33>*{margin-bottom:9px}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.tiles32{margin:14px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.tiles32 button{aspect-ratio:1;overflow:hidden;border-radius:9px;padding:0}.tiles32 img{width:100%;height:100%;object-fit:cover}.zone .generated32{width:65%;display:block;border-radius:14px;max-height:82cqw;object-fit:cover}
+.hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}#phone .film32 .remember34{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}#phone #remember33{padding:0!important;margin:0!important;border:0!important;box-sizing:border-box;position:relative}#phone #remember33:before{position:absolute;left:2px;top:2px;margin:0}#phone .film32 #relayBox33>*{margin-bottom:9px}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.bar38{display:flex;align-items:center;justify-content:space-between;padding:5px 2px}.erase38{color:#ee4259;font-weight:600;padding:8px 12px}.erase38:disabled{opacity:.4}.tiles32 .pick38{position:relative}.pick38 span{position:absolute;right:6px;bottom:6px;display:grid;place-items:center;border:2px solid white;border-radius:50%;width:23px;height:23px;background:#0003;color:white;font-size:14px;font-weight:bold;box-shadow:0 1px 4px #0003}.pick38[aria-pressed=true] span{background:#167cf5}.pick38[aria-pressed=true] img{opacity:.65;transform:scale(.92);border-radius:8px}.album32 .center button{padding:10px}
+.tiles32{margin:14px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.tiles32 button{aspect-ratio:1;overflow:hidden;border-radius:9px;padding:0}.tiles32 img{width:100%;height:100%;object-fit:cover}.zone .generated32{width:65%;display:block;border-radius:14px;max-height:82cqw;object-fit:cover}
 
 .sheet7{position:absolute;inset:0;z-index:5;background:#10142860;display:flex;align-items:flex-end;backdrop-filter:blur(3px)}.panel7{background:var(--bg);color:var(--ink);padding:8px 16px 30px;width:100%;max-height:88%;overflow:auto;overscroll-behavior:contain;border-radius:25px 25px 0 0;animation:raise7 .19s ease-out}.panel7 p{overflow-wrap:anywhere}.grip7{margin:auto;width:35px;height:4px;background:#92929870;border-radius:5px}.sheetHead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:9px 0 16px;font-size:16px}.sheetHead button{color:var(--blue);justify-self:start;min-height:32px}.sheetHead button:last-child{justify-self:end;font-weight:600}.panel7 textarea{resize:none;font-size:16px;line-height:1.5;margin-bottom:8px;user-select:text}.panel7 small{display:block;margin:5px;color:var(--sub)}.red7,.options7,.sample7{background:var(--paper);padding:14px;width:100%;border-radius:15px}.sample7{color:var(--sub);margin-bottom:12px;overflow-wrap:anywhere;max-height:95px;overflow:hidden}.options7{padding:0}.options7 button{display:block;width:100%;padding:12px;color:var(--blue);font-size:16px}.options7 button+button{border-top:1px solid var(--line)}.options7 button:last-child,.red7{color:#ff3b30}.redCard{background:linear-gradient(145deg,#ff7853,#db3440);color:#fff0bf;padding:22px;border-radius:19px;text-align:center;margin:10px 0 14px;overflow-wrap:anywhere}.redCard b,.redCard label{display:block;font-size:32px;margin:10px 0;font-weight:550}.redCard input{width:72%;color:white;text-align:center}.redCard input::placeholder{color:#ffffff90}.redCard button{display:block;background:#ffdb91;color:#974422;font-size:24px;border-radius:50%;width:56px;height:56px;margin:15px auto 0}.bubble.cash{padding:0;background:#ff8957;color:white;width:64%;overflow:hidden}.cashTop{display:flex;gap:11px;align-items:center;padding:16px 12px}.cashTop .grow span{font-size:12px;opacity:.9}.cashTop b{font-size:15px;font-weight:500}.cashFoot{display:block;background:var(--paper);color:var(--sub);padding:7px 12px;font-size:11px}.pouch{width:30px;height:38px;border-radius:4px;background:radial-gradient(circle at 50% 38%,#ffe3a1 0 20%,transparent 22%),linear-gradient(#fb5642 38%,#d33a28 39%)}.cash.opened{opacity:.74}.sound{display:flex;gap:12px;align-items:center;min-width:70px}.transcript:not([hidden]){display:block;margin-top:8px;padding-top:7px;border-top:1px solid #aaa6}.quoted,.quote7{font-size:12px;opacity:.8;padding:5px 8px;background:#85868c24;border-radius:6px;margin-bottom:6px}.quote7{display:flex;margin:0 14px;align-items:center}.quote7 button{font-size:19px;width:26px}.bubble.stickerPic,.bubble.imagePic{padding:0;overflow:hidden;max-width:60%}.bubble.stickerPic{background:none;width:106px}.bubble.imagePic img,.bubble.stickerPic img{width:100%;max-height:260px;object-fit:contain}.bubble.imagePic>span:not(.quoted){display:block;padding:7px 10px;font-size:13px}.full7{width:100%;object-fit:contain;max-height:48dvh;border-radius:13px}.upload7{position:relative;background:var(--paper);display:grid;place-items:center;border-radius:15px;padding:12px;min-height:95px;margin-bottom:12px;color:var(--blue)}.upload7 img{max-width:100%;max-height:21dvh;object-fit:contain}.upload7 input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.packs7,.emoji7{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.packs7 button{border-radius:13px;background:var(--paper);padding:6px;font-size:11px}.packs7 button:first-child{font-size:24px;color:var(--blue);min-height:65px}.packs7 img{width:100%;aspect-ratio:1;object-fit:contain}.emoji7{grid-template-columns:repeat(8,1fr);margin-top:16px;font-size:22px}.noticeMsg{display:block;margin:12px auto;color:var(--sub);font-size:12px}.msg [data-go^=msg]{user-select:none;-webkit-touch-callout:none}.tools [data-go=packet]{color:#f14a43}#phone aside{z-index:9}@keyframes raise7{from{transform:translateY(55px);opacity:.4}}
 nav .hasDot{position:relative}nav .hasDot:after{content:"";position:absolute;right:-4px;top:0;width:9px;height:9px;border-radius:50%;background:#ff4936}
