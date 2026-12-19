@@ -1047,6 +1047,43 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
  }
 
  async function ask8(s,c,systemPrompt,prompt,recent,signal){
+  const session=current;
+  let story;
+  if(!s.solo&&!c.sealSolo)try{story=JSON.parse(prompt).剧情}catch{}
+  const n=Array.isArray(story)&&story.some(x=>x?.[1]?.trim())?story.length:0;
+  const rev=n?revision53(c,n):'',prev=session.state.clock53;
+  const check=rev&&!corrected53(c,prev);
+  if(check){
+   const rule=socialSettings(c).clock53??defaults.clock53;
+   systemPrompt+='\n【剧情校时】'+rule+'\n本轮手机暂估 '+stamp(storyClock(c))+'。若能确认当前时刻，在全部正常输出之后单独追加一行 <seal_time>YYYY-MM-DD HH:mm</seal_time>。日期不明只写 HH:mm，缺年份可写 MM-DD HH:mm。用24小时制。此行是接口元数据，放在 JSON、对白和其他标签之外，其他格式不变。无法判断则省略。'
+  }
+  const raw=await transport53(s,c,systemPrompt,prompt,recent,signal);
+  if(typeof raw!=='string')return raw;
+  const match=/<seal_time>\s*([^<\n]{1,32})\s*<\/seal_time>\s*$/i.exec(raw);
+  const clean=raw.replace(/<seal_time\b[^>]*>[\s\S]*?(?:<\/seal_time>|$)/gi,'').replace(/<\/seal_time>/gi,'').trimEnd();
+  if(check&&match&&clean.trim()&&!signal.aborted&&session===current&&session.state.clock53===prev){
+   const fresh=context();
+   if(!fresh.sealSolo&&identify(fresh)===session.id&&fresh.chatMetadata?.integrity===session.integrity&&revision53(fresh,n)===rev){
+    const time=parseClock53(match[1],storyClock(fresh));
+    if(time){
+     const value=(time.day?(time.year?time.year+'-':'')+time.day.replace('/','-')+' ':'')+time.clock;
+     const fix={rev,n,value};
+     session.state.clock53=fix;
+     const meta=fresh.chatMetadata.pearlPhone1;
+     if(meta?.id===session.id)meta.clock53=fix;
+     // Normal reply handlers save a cloned version. Only save separately on silent turns.
+     setTimeout(()=>{
+      const live=context(),data=live.chatMetadata?.pearlPhone1;
+      if(current===session&&session.state.clock53===fix&&identify(live)===session.id&&!live.sealSolo&&live.chatMetadata?.integrity===session.integrity&&(!data||data.clock53===fix))save()
+     },0);
+     if(c.chatMetadata!==fresh.chatMetadata&&c.chatMetadata?.pearlPhone1?.id===session.id)c.chatMetadata.pearlPhone1.clock53=fix
+    }
+   }
+  }
+  return clean
+ }
+ async function transport53(s,c,systemPrompt,prompt,recent,signal){
+
   const custom=s.mode==='custom';
   const messages=vision8(systemPrompt,prompt,recent,s.vision);
   if(custom){
@@ -2723,6 +2760,7 @@ function interactionOptions(s,row){
 
 const previousSocial="聊天内容结束后单独追加一行 <qq>{\"status\":\"当前在线状态\",\"bio\":\"新个签\",\"post\":\"公开说说\"}</qq>。按角色本人当下活动更新简短状态，例如在线、忙碌、听歌中。仅在有明确动机时更换签名或发原创公开说说，未变化的字段省略。不得公开私聊内容、隐私或旁白，不重复之前说说。";
 const defaults={
+  clock53:'只依据本轮剧情正文判断最新场景的日期和时间。优先看当前场景的明确时间、状态栏和有确切起点的时间推移。忽略回忆、历史日记、倒叙、未来约定、引用、示例和手机消息时间。手机暂估可能错误，不能拿它当依据。注意跨午夜，无法确定具体时刻就不要猜。',
   labels51:'群昵称和专属头衔只在本群生效。结合群聊氛围、关系或明确请求再改名，不要每轮修改。普通成员只能修改自己的群昵称。群主和管理员可替任何人改群昵称、授予或撤销专属头衔。头衔不代表管理权限。',
   media49:'尊重实际的群主、管理员与普通成员身份。按入群背景区分新成员和熟人，不让所有人凭空知道邀请者的意图。群聊可以按人设发送文字、模拟语音、收藏表情包或照片。照片要提供适合文生图的场景与人物细节，只有确实想分享时才发。管理员可根据群内情况改群名、短暂禁言和解禁，避免无缘无故处罚他人。',
   call49:'正在和 {{user}} 多人视频通话。接通时自然开口，成员可以互相搭话，结合语气和镜头动作，不要输出正文状态栏、属性面板、日记、总结或代码。',
@@ -2747,13 +2785,45 @@ const defaults={
 };
 
 // Story stamps are independent of insertion order. Never infer dates from the device.
+// Persist a short revision marker, never a copy of the story.
+function revision53(c,n,rows){
+ if(!Number.isInteger(n)||n<1||n>200)return '';
+ let hash=2166136261,left=n;
+ for(let i=c.chat.length-1;i>=0&&left;i--){
+  const m=c.chat[i];rows?.push([i,m?.mes,m?.is_system]);
+  if(!m||m.is_system)continue;
+  left--;
+  const text=String(m.mes||'');
+  hash=Math.imul(hash^i^text.length,16777619);
+  for(let j=0;j<text.length;j++)hash=Math.imul(hash^text.charCodeAt(j),16777619)
+ }
+ return c.chat.length+'-'+(hash>>>0)
+}
+function parseClock53(text,base){
+ const m=/^(?:(?:(\d{4})-)?(\d\d)-(\d\d)\s+)?([01]\d|2[0-3]):([0-5]\d)$/.exec(text.trim());
+ if(!m)return;
+ const out={...base,clock:m[4]+':'+m[5]};
+ if(m[2]){
+  const y=+(m[1]||base.year||2000),date=new Date(Date.UTC(y,+m[2]-1,+m[3]));
+  if(date.getUTCMonth()+1!==+m[2]||date.getUTCDate()!==+m[3])return;
+  out.year=m[1]||base.year;out.day=m[2]+'/'+m[3];out.weekday=out.year?'周'+'日一二三四五六'[date.getUTCDay()]:''
+ }
+ return out
+}
+function corrected53(c,fix,rows){
+ if(!fix||typeof fix.value!=='string'||fix.value.length>24||!fix.rev||revision53(c,fix.n,rows)!==fix.rev)return;
+ return parseClock53(fix.value,{year:'',day:'',weekday:''})
+}
+
 const clockMemo=new WeakMap();
 function deviceClock35(now){return {day:pad(now.getMonth()+1)+'/'+pad(now.getDate()),year:String(now.getFullYear()),weekday:['周日','周一','周二','周三','周四','周五','周六'][now.getDay()],clock:pad(now.getHours())+':'+pad(now.getMinutes())}}
 function storyClock(c){
  if(c.sealSolo)return deviceClock35(new Date());
- const cached=clockMemo.get(c.chat);
- if(cached&&cached.size===c.chat.length&&cached.rows.every(([i,v,system])=>c.chat[i]?.mes===v&&c.chat[i]?.is_system===system))return cached.value;
- const rows=[];
+ const fix=c.chatMetadata?.pearlPhone1?.clock53,cached=clockMemo.get(c.chat);
+ if(cached&&cached.fix===fix&&cached.size===c.chat.length&&cached.rows.every(([i,v,system])=>c.chat[i]?.mes===v&&c.chat[i]?.is_system===system))return cached.value;
+ const rows=[],corrected=corrected53(c,fix,rows);
+ if(corrected){clockMemo.set(c.chat,{size:c.chat.length,rows,fix,value:corrected});return corrected}
+ rows.length=0;
  let day='',clock='',year='',weekday='';
  for(let i=c.chat.length-1;i>=0&&(!day||!clock);i--){
   const m=c.chat[i];rows.push([i,m?.mes,m?.is_system]);if(!m||m.is_system)continue;
@@ -2764,7 +2834,7 @@ function storyClock(c){
   if(!clock&&t){let h=+t[2];if(h<12&&/下午|晚上|夜里|傍晚|深夜|pm/i.test(t[1]||t[5]))h+=12;if(t[1]==='中午'&&h<6)h+=12;if(h===12&&/凌晨|am/i.test(t[1]||t[5]))h=0;clock=pad(h)+':'+pad(t[3]||t[4]||(t[0].includes('半')?30:0))}
   if(!day&&d&&(!d[0].includes('.')||d[1])){year=d[1]||'';day=pad(d[2])+'/'+pad(d[3]);if(year)weekday='周'+'日一二三四五六'[new Date(Date.UTC(+year,+d[2]-1,+d[3])).getUTCDay()];if(!clock)break}
  }
- const value={day,clock,year,weekday};clockMemo.set(c.chat,{size:c.chat.length,rows,value});return value
+ const value={day,clock,year,weekday};clockMemo.set(c.chat,{size:c.chat.length,rows,fix,value});return value
 }
 function pad(x){return String(x).padStart(2,'0')}
 function markTime(c){return {time:Date.now(),plot:storyClock(c)}}
@@ -2788,7 +2858,7 @@ function rules(c,s,key,focused=false){
 function lineSettings9(s){
  return `<h4>剧情线路 · 当前对话</h4><div class="card"><label class="row"><span class="grow">独立手机线</span><input id="solo9" type="checkbox" ${s.solo?'checked':''}></label></div><small class="hint8">正在使用${s.solo?'独立线 · 设备时间':'正文线 · 剧情时间'}。保存后切换，两边聊天和动态分别保留。首次切换带入好友名单与基础设置，不带入记录。正文线双向同步最近的 QQ 私聊、群聊、视频、一起听和公开动态。独立线与正文互不读取。</small>`
 }
-const fixed9={all:'全局提示词',group48:'QQ 群聊',labels51:'群昵称与专属头衔',media49:'群聊媒体与管理',call49:'QQ 群视频',role:'角色与身份',chat:'线上回复',social:'状态、签名与说说',initiative:'主动私聊与评论时机',media:'语音、红包与图片',comments:'说说互动',music:'音乐一起听',musicAuto:'一起听主动发言',story28:'正文记忆',video:'QQ 视频通话',videoOnly30:'视频通话输出',offer32:'角色照片与配图',nai32:'NovelAI 提示词',cast41:'绘图选角',avatar:'更换头像',scan:'识别好友'};
+const fixed9={all:'全局提示词',clock53:'剧情校时',group48:'QQ 群聊',labels51:'群昵称与专属头衔',media49:'群聊媒体与管理',call49:'QQ 群视频',role:'角色与身份',chat:'线上回复',social:'状态、签名与说说',initiative:'主动私聊与评论时机',media:'语音、红包与图片',comments:'说说互动',music:'音乐一起听',musicAuto:'一起听主动发言',story28:'正文记忆',video:'QQ 视频通话',videoOnly30:'视频通话输出',offer32:'角色照片与配图',nai32:'NovelAI 提示词',cast41:'绘图选角',avatar:'更换头像',scan:'识别好友'};
 const scopes9={group48:'群聊',chat:'私聊与主动互动',reply:'仅私聊回复',auto:'仅主动互动',scan:'识别好友',all:'全部请求'};
 const uid9=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 
