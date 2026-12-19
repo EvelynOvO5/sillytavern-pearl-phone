@@ -1353,7 +1353,7 @@ function plotStatus(c,s){
 function cardText(card){const a=card.data||card;return [a.description??card.description,a.personality??card.personality,a.scenario??card.scenario,a.mes_example??card.mes_example,...Object.values(a.character_book?.entries||{}).filter(e=>e.enabled!==false&&!e.disable).map(e=>e.content)].filter(Boolean).join('\n\n')}
 function addressBook(s,btn,esc,time,page){
  const rows=s.people.map((f,i)=>({f,i})).map(({f,i})=>{const m=f.log.at(-1),name=f.note||f.name;
- const face=f.other?`<img class="face" src="${esc(f.other)}">`:`<span class="face">${esc(Array.from(name)[0])}</span>`;
+ const face=framed46(f,f.other?`<img class="face" src="${esc(f.other)}">`:`<span class="face">${esc(Array.from(name)[0])}</span>`);
  return btn('person'+i,`<span data-go="visit${i}" aria-label="查看资料">${face}</span><span class="grow"><b class="cut">${esc(name)} <small>${esc(f.world)}</small></b><small class="cut">${esc('['+presence(f)+'] '+(f.bio||f.name))}</small></span>`,'row')}).join('');
  return `<input class="field" id="search" placeholder="搜索好友或消息"><div class="card">${btn('add','＋　添加好友','row link')}</div><h4>我的好友 · ${s.people.length}</h4><div class="card" id="friend">${rows}</div>${rows?'':'<div class="stamp">从角色卡识别人物，或手动添加好友</div>'}`
 }
@@ -1409,7 +1409,7 @@ function feedPage(session,face,btn,esc,icon,date,time,nav){
  const pageSize=16,page=session.feedPage=Math.min(session.feedPage||0,Math.max(0,Math.ceil(shown.length/pageSize)-1));
  const preview=people.filter(f=>f.other).slice(0,3).map(f=>img(f.other)).join('');
  const person=session.only!=null?people[session.only]:null;
- const avatar=i=>i<0?face(true):people[i].other?img(people[i].other,'face'):`<span class="face">${esc(Array.from(people[i].name)[0])}</span>`;
+ const avatar=i=>i<0?face(true):framed46(people[i],people[i].other?img(people[i].other,'face'):`<span class="face">${esc(Array.from(people[i].name)[0])}</span>`);
  const compose=tab==='日志'?'写日志…':'分享新鲜事…';
  return `<div class="scroll zone"><div class="zoneHead"><div class="line">${btn(person?'cardView':'home',icon('back'),'','aria-label="返回"')}<b class="grow">${person?'好友空间':'好友动态'}</b>${btn('feed留言',glyph('bell'),'','aria-label="互动留言"')}${btn('设置',glyph('gear'),'','aria-label="设置"')}</div><div class="line zoneUser">${btn(person?'cardView':'myCard',avatar(person?session.only:-1))}<div class="grow"><strong class="cut">${person?esc(person.note||person.name):name}</strong><small class="cut">${esc(person?.bio||(person?presence(person):s.bio||'记录生活的每一刻'))}</small><small class="line">${person?shown.length+' 条说说':s.posts.length+' 条动态　·　'+people.length+' 位好友'}<span class="friends">${preview}</span></small></div></div>
  <div class="shortcuts">${['说说','日志','相册','留言','更多'].map(k=>btn('feed'+k,glyph(k)+k,tab===k&&!person?'selected':'')).join('')}</div></div>
@@ -1428,7 +1428,7 @@ function qqPage(page,session,face,head,btn,esc,icon){
  if(page==='findLog')return header('details','查找聊天记录')+`<div class="scroll detail"><input class="field" id="query" placeholder="搜索聊天内容"><div class="card">${f.log.slice().reverse().map(m=>`<div class="row hit"><div class="grow"><small>${esc(m.mine?s.nick||me:f.name)}　${esc(stamp(m.plot))}</small><div>${esc(m.text)}</div></div>${m.pic?image(m.pic):''}</div>`).join('')||'<p class="muted">暂无聊天记录</p>'}</div></div>`;
  if(page==='wallpaper')return header('details','聊天背景')+`<div class="scroll detail">${group(row('pickWall','从相册选择'),row('clearWall','恢复默认'))}${f.wallpaper?image(f.wallpaper):''}</div>`;
  if(page==='bioEdit')return editProfile(mine,o,s,face,esc,btn,header)
- if(page==='portraits')return header('cardView','头像')+`<div class="scroll gallery"><div class="bigFace">${face(mine)}</div>${group(row('pickFace','从相册选择'),(mine?s.self:f.other)?row('recrop','重新裁剪当前头像'):'',row('defaultFace','恢复默认头像'))}<h4>历史头像</h4><div class="past">${(o.history||[]).map((u,i)=>btn('history'+i,image(u),'',`aria-label="使用历史头像 ${i+1}"`)).join('')||'<small>暂无历史头像</small>'}</div></div>`;
+ if(page==='portraits')return header('cardView','头像')+`<div class="scroll gallery"><div class="bigFace">${face(mine)}</div>${group(row('frames46','头像框',o.frame46?'佩戴中':'导入与试戴'),row('pickFace','从相册选择'),(mine?s.self:f.other)?row('recrop','重新裁剪当前头像'):'',row('defaultFace','恢复默认头像'))}<h4>历史头像</h4><div class="past">${(o.history||[]).map((u,i)=>btn('history'+i,image(u),'',`aria-label="使用历史头像 ${i+1}"`)).join('')||'<small>暂无历史头像</small>'}</div></div>`;
  if(page==='crop')return header('cancelCrop','移动和缩放',btn('useCrop','完成'))+`<div class="scroll cropper"><canvas id="crop" class="cut-${session.crop.kind}" aria-label="拖动图片调整位置"></canvas><div class="line">−<input aria-label="缩放" id="zoom" type="range" min="1" max="5" step="0.01" value="${session.crop.zoom}">＋</div><small>拖动调整位置，滑动缩放</small>${btn('resetCrop','重置','link')}</div>`;
  const photos=mine?s.people.flatMap(x=>x.log).filter(m=>m.mine&&m.pic):f.log.filter(m=>m.pic);
  const tiles=(o.posts||[]).filter(m=>m.pic).slice(0,4).map(m=>image(m.pic));
@@ -1542,6 +1542,7 @@ function socialAction(k,ui){
 }
 function profileAction(k,ui){
  const {api,render,notify,$,context}=ui,session=api.session,{state:s,mine}=session,f=s.person,o=mine?s:f;
+ if(k==='frames46'&&ui.page==='portraits'){frameEditor46(ui,o);return true}
  function go(page,save=false){if(save)api.save();ui.page=page;render();return true}
  if(k==='myCard'||k==='theirCard'||/^visit\d+$/.test(k)){
  if(k.startsWith('visit')){session.drafts.set(f,ui.draft);s.active=+k.slice(5);ui.draft=session.drafts.get(s.person)||'';ui.voice=false}
@@ -1795,7 +1796,7 @@ function radio13({api,context,notify,render,root,$,esc:E,btn,p,getPage,go}){
  const duration16=f=>{const n=Math.floor(f?.music16?.seconds||0);return (n>=3600?Math.floor(n/3600)+' 小时 ':'')+(n>=60?Math.floor(n%3600/60)+' 分 ':'')+n%60+' 秒'};
  const face16=f=>{
   const s=api.session,src=f?f.other||(f.name===s.card?.name&&s.card?.avatar?'/thumbnail?type=avatar&file='+encodeURIComponent(s.card.avatar):''):s.state.self;
-  return '<span class="portrait16">'+(src?'<img referrerpolicy="no-referrer" src="'+E(src)+'" alt="">':E(Array.from((f?nick(f):s.state.nick||s.me)||'我')[0]))+'</span>'
+  return framed46(f||s.state,'<span class="portrait16">'+(src?'<img referrerpolicy="no-referrer" src="'+E(src)+'" alt="">':E(Array.from((f?nick(f):s.state.nick||s.me)||'我')[0]))+'</span>')
  };
  function duo16(){
   return '<div class="duo16"><span class="doodle16">♪</span>'+face16(null)+'<i>♥</i>'+face16(friend)+'<span class="doodle16">♫</span></div><small class="total16">累计一起听 '+duration16(friend)+'</small>'
@@ -2339,7 +2340,7 @@ async function mount(css){
  }if(page==='cardView'){render();return}if(['chat','QQ','home','联系人','add'].includes(page)||p.hidden)render();else badge()}
  function badge(){let n=api.session.state.people.filter(f=>!f.mute&&!f.hidden).reduce((a,f)=>a+(f.unread||0),0);if(!n&&api.session.state.socialDot){orb.innerHTML=icon('phone')+'<b class="badge" style="padding:5px"></b>';return}orb.innerHTML=icon('phone')+(n?`<b class="badge">${n}</b>`:'')}
  function render(keepDraft=false){radio.check();if(page!=='相册')api.session.picks38=null;const {card,state:s,id,me}=api.session,n=esc(s.note||s.person?.name||(id?'添加好友':'未选择角色')),u=esc(s.nick||me),last=s.log.at(-1),unread=s.unread?`<b class="badge">${s.unread}</b>`:'';
- const face=mine=>{let url=mine?s.self:s.other||(id&&s.person?.name===card?.name?'/thumbnail?type=avatar&file='+encodeURIComponent(card.avatar):'');return url?`<img class="face" alt="" src="${esc(url)}">`:`<span class="face">${esc(Array.from(mine?s.nick||me:s.person?.name||'＋')[0])}</span>`};
+ const face=mine=>{let url=mine?s.self:s.other||(id&&s.person?.name===card?.name?'/thumbnail?type=avatar&file='+encodeURIComponent(card.avatar):'');const raw=url?`<img class="face" alt="" src="${esc(url)}">`:`<span class="face">${esc(Array.from(mine?s.nick||me:s.person?.name||'＋')[0])}</span>`;return page==='home'||api.session.call26?raw:framed46(mine?s:s.person,raw)};
  if(page==='动态'&&!p.hidden&&s.socialDot){s.socialDot=false;api.save()}badge();p.className=(s.dark?'dark ':'')+(page==='home'?'home':'');p.style.setProperty('--wall',walls[s.wall]);p.style.setProperty('--size',(s.large?19:16)+'px');$('#status span').textContent=time();const look=appearance26(context()),wall=local26(look.wall);
  if(wall)p.style.setProperty('--wall','url("'+wall+'") center / cover no-repeat');
  const video=page==='chat'&&api.session.call26?.friend===s.person&&s.person?api.session.call26:null;p.classList.toggle('onCall26',!!video);
@@ -2358,7 +2359,7 @@ async function mount(css){
  else if(page==='chat'){
  const versions40=series40(s);
  if(id&&!p.hidden&&s.unread){s.unread=0;badge();api.save()}
- html=head('QQ',`<b>${s.solo?'独立 · ':''}${n}${s.person.world?" · "+esc(s.person.world):""}</b><small class="cut">${(api.chatBusy||radioLive.get(s.person)?.typingQQ?.())?'对方正在输入…':esc(listening13(s.person)?'♫ 一起听 · '+listening13(s.person).歌曲:presence(s.person))}</small>`,btn('details','•••'))+`<div class="scroll" id="log">${s.log.length>limit?btn('more','查看更早消息','row link'):''}${!last?'<div class="stamp">长按或右键管理消息 · 上滑底部横条让对方回复</div>':''}${s.log.slice(-limit).map((m,j,a)=>`${!j||separate(m.plot,a[j-1].plot)?`<div class="stamp">${esc(stamp(m.plot))}</div>`:''}${m.recalled||m.receipt?bubble(m,s.log.length-a.length+j,s.log,btn,esc,mode32(s),versions40):`<div class="msg ${m.mine?'mine':'char'}">${btn(m.mine?'myCard':'theirCard',face(m.mine),'','aria-label="'+(m.mine?'我的资料':'好友资料')+'"')}${bubble(m,s.log.length-a.length+j,s.log,btn,esc,mode32(s),versions40)}</div>`}`).join('')}</div>${api.session.quoting&&s.log.includes(api.session.quoting)?`<div class="quote7"><span class="cut grow">引用 · ${esc(messageText(api.session.quoting))}</span>${btn('noQuote','×','','aria-label="取消引用"')}</div>`:''}<div class="compose"><input id="draft" maxlength="5000" placeholder="发消息…" value="${esc(draft)}">${btn('send','发送','pill','')}</div>${toolbar11(btn,api.chatBusy)}`;if(video)html=callView26(video,s,face,n,draft,esc,btn,api.chatBusy)}
+ html=head('QQ',`<b>${n}${s.person.world?" · "+esc(s.person.world):""}</b><small class="cut">${(api.chatBusy||radioLive.get(s.person)?.typingQQ?.())?'对方正在输入…':esc(listening13(s.person)?'♫ 一起听 · '+listening13(s.person).歌曲:presence(s.person))}</small>`,btn('details','•••'))+`<div class="scroll" id="log">${s.log.length>limit?btn('more','查看更早消息','row link'):''}${!last?'<div class="stamp">长按或右键管理消息 · 上滑底部横条让对方回复</div>':''}${s.log.slice(-limit).map((m,j,a)=>`${!j||separate(m.plot,a[j-1].plot)?`<div class="stamp">${esc(stamp(m.plot))}</div>`:''}${m.recalled||m.receipt?bubble(m,s.log.length-a.length+j,s.log,btn,esc,mode32(s),versions40):`<div class="msg ${m.mine?'mine':'char'}">${btn(m.mine?'myCard':'theirCard',face(m.mine),'','aria-label="'+(m.mine?'我的资料':'好友资料')+'"')}${bubble(m,s.log.length-a.length+j,s.log,btn,esc,mode32(s),versions40)}</div>`}`).join('')}</div>${api.session.quoting&&s.log.includes(api.session.quoting)?`<div class="quote7"><span class="cut grow">引用 · ${esc(messageText(api.session.quoting))}</span>${btn('noQuote','×','','aria-label="取消引用"')}</div>`:''}<div class="compose"><input id="draft" maxlength="5000" placeholder="发消息…" value="${esc(draft)}">${btn('send','发送','pill','')}</div>${toolbar11(btn,api.chatBusy)}`;if(video)html=callView26(video,s,face,n,draft,esc,btn,api.chatBusy)}
  else if(page==='动态')html=feedPage(api.session,face,btn,esc,icon,date,time,nav);
  else if(page==='composePost')html=head('动态',api.session.stream==='日志'?'写日志':'发说说',btn('publish','发表','done'))+'<div class="scroll draftBox"><textarea id="post" rows="6" placeholder="分享新鲜事…">'+esc(api.session.text)+'</textarea>'+(api.session.art41?'<img class="postPic" src="'+esc(api.session.art41.src)+'">'+btn('drawPost41','重新创作','row link')+btn('dropPic','移除配图','row danger'):api.session.pic?'<img class="postPic" src="'+esc(api.session.pic)+'">'+btn('dropPic','移除照片','row danger'):api.session.postImage?virtualPhoto('describePost',btn)+btn('describePost','编辑图片描述','row link')+btn('dropPic','移除图片','row danger'):(api.session.stream==='日志'?'':btn('drawPost41','✦　生成配图','postDraw41')+btn('albumPost41','从海豹机相册选择','row link'))+btn('postPic',icon('photo')+'　真实照片','row link')+btn('describePost','✧　虚拟图片','row link'))+'</div>';
  else if(['提示词','book9','entry9','assign9','friend9'].includes(page))html=library9(page,api.session,context(),btn,head,esc);
@@ -2984,7 +2985,7 @@ function inbox(s,me,face,btn,esc,nav,now,card){
  const top=btn('myCard',face(true)+`<span class="grow"><b class="cut">${esc(s.nick||me)}</b><small class="cut"><em></em>在线 - WiFi${s.bio?' · '+esc(s.bio):''}</small></span>`,'qme')+btn('qSearch','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>','','aria-label="搜索消息"')+btn('add','＋','plus','aria-label="添加好友"');
  const rows=s.people.map((f,i)=>({f,i})).filter(({f})=>!f.hidden).sort(({f:a},{f:b})=>Number(!!b.pin)-Number(!!a.pin)||(b.log.at(-1)?.time||0)-(a.log.at(-1)?.time||0)).map(({f,i})=>{
  const m=f.log.at(-1),name=f.note||f.name,url=f.other||(f.name===card?.name?'/thumbnail?type=avatar&file='+encodeURIComponent(card.avatar):''),label=f.pin?'取消置顶':'置顶';
- const pic=url?`<img class="face" draggable="false" src="${esc(url)}">`:`<span class="face">${esc(Array.from(name)[0])}</span>`;
+ const pic=framed46(f,url?`<img class="face" draggable="false" src="${esc(url)}">`:`<span class="face">${esc(Array.from(name)[0])}</span>`);
  const badge=f.unread?`<b class="badge" style="background:${f.mute?'#bfc1cd':'#ff4936'}">${f.unread>99?'99+':f.unread}</b>`:'';
  const text=m?f.noPreview?'[消息]':m.recalled?m.text:m.money?'[红包] '+m.text:m.sticker?'[表情包]':m.pic||m.imagined?'[图片]':m.voice?'[语音]':m.text:'点这里开始聊天';
  const content=`<span class="qface" data-go="visit${i}" aria-label="查看资料">${pic}${badge}</span><span class="grow"><span class="line"><b class="cut grow">${esc(name)}${f.world?' · '+esc(f.world):''}</b><time>${listTime(m,now)}</time></span><span class="line"><span class="cut grow">${esc(text)}</span>${f.mute?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M8 5a6 6 0 0 1 10 5v4M6 9v5l-2 4h12M10 21h4"/></svg>':''}</span></span>`;
@@ -3204,40 +3205,88 @@ function dress43(log,raw){
  if(!log||!raw)return;
  try{paintCss43(log,parseCss43(raw))}catch{}
 }
-function sticker45(ui,box,input,preview){
- const file=document.createElement('input'),session=ui.api.session;
+function upload46(ui,box,kind,done){
+ const file=document.createElement('input'),session=ui.api.session,btn=box.querySelector('[data-do="'+(kind==='frame'?'import46':'sticker45')+'"]'),note=box.querySelector('.note46');
  file.type='file';file.accept='image/png,image/jpeg,image/webp';
- const get=s=>box.querySelector(s),note=get('#uploadNote45'),btn=get('[data-do="sticker45"]');
  file.onchange=async()=>{
-  const f=file.files[0];if(!f||!box.isConnected)return;
-  const side=get('#side45').value,corner=get('#corner45').value,size=Number(get('#size45').value),swing=get('#swing45').checked;
+  const f=file.files[0],active=()=>box.isConnected&&session===ui.api.session;
+  if(!f||!active())return;
   let img;
   try{
-   btn.disabled=true;note.textContent='正在保存贴图…';
+   btn.disabled=true;note.textContent='正在保存…';
    if(f.size>12582912||!['image/png','image/jpeg','image/webp'].includes(f.type))throw Error('请选择 12 MB 内的 PNG、JPG 或 WebP');
    img=await createImageBitmap(f);
-   const canvas=document.createElement('canvas'),ratio=Math.min(1,512/Math.max(img.width,img.height));
+   const canvas=document.createElement('canvas'),ratio=Math.min(1,(kind==='frame'?1024:512)/Math.max(img.width,img.height));
    canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-   if(!box.isConnected||session!==ui.api.session)return;
    const {saveBase64AsFile}=await import('/scripts/utils.js');
-   const path=await saveBase64AsFile(canvas.toDataURL('image/png').split(',')[1],'Sealphone','sp_deco_'+Date.now(),'png');
-   if(!photo32(path))throw Error('贴图保存失败');
-   if(!box.isConnected||session!==ui.api.session)return;
-   const x=corner.includes('l')?'left':'right',y=corner.startsWith('t')?'top':'bottom',id=side+corner,tag='/* seal-'+id+' */',end='/* end-'+id+' */';
-   const source=input.value,start=source.indexOf(tag),stop=source.indexOf(end,start);
-   const base=start>=0&&stop>start?source.slice(0,start)+source.slice(stop+end.length):source;
-   const part=side==='open'?'.char .bubble.translated':'.'+side+' .bubble';
-   const code=tag+'\n'+part+'::'+(x==='left'?'before':'after')+' {\n  content: "";\n  position: absolute;\n  '+x+': -'+Math.round(size*.32)+'px;\n  '+y+': -'+Math.round(size*.42)+'px;\n  width: '+size+'px;\n  height: '+size+'px;\n  background: url("'+path+'") center / contain no-repeat;\n  transform-origin: top center;\n  animation: '+(swing?'pendant'+id+' 2.6s ease-in-out infinite':'none')+';\n}\n'+(swing?'@keyframes pendant'+id+' {\n  0%,100% { transform: rotate(-10deg); }\n  50% { transform: rotate(10deg); }\n}\n':'')+end;
-   const next=(base.trim()+'\n'+code).trim();
-   if(next.length>20000)throw Error('CSS 超出 20000 字，请先缩短');
-   input.value=next;input.dispatchEvent(new Event('input'));
-   if(side==='open'&&!get('.preview43 .translated'))get('.preview43 .char button').click();
-   note.textContent=preview()?'贴图已插入，可直接修改 CSS 调整大小与位置。':'已插入贴图，请检查 CSS'
+   if(!active())return;
+   const path=await saveBase64AsFile(canvas.toDataURL('image/png').split(',')[1],'Sealphone','sp_'+kind+'_'+Date.now(),'png');
+   if(!photo32(path))throw Error('图片保存失败');
+   if(active())done(path,note)
   }catch(e){note.textContent='上传未完成 · '+e.message}
   finally{img?.close();btn.disabled=false}
  };
  openPicker(file,ui.root)
 }
+function sticker45(ui,box,input){
+ upload46(ui,box,'deco',(path,note)=>{
+  const row=document.createElement('div');
+  row.className='asset46';
+  row.innerHTML='<img src="'+path+'" alt=""><input readonly aria-label="贴图 CSS 地址"><button type="button">插入</button>';
+  const url=row.querySelector('input');
+  url.value='url("'+path+'")';url.onclick=()=>url.select();
+  row.querySelector('button').onclick=()=>{
+   if(input.value.length+url.value.length>20000){note.textContent='CSS 最多 20000 字';return}
+   const pos=input.selectionStart;
+   input.setRangeText(url.value,pos,pos,'end');input.focus();input.dispatchEvent(new Event('input'))
+  };
+  note.before(row);note.textContent='点地址可复制，插入只添加 url(...)。关闭前请将需要的地址写入 CSS。'
+ })
+}
+function fit46(r){
+ const clamp=(v,min,max,d)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
+ return {src:photo32(r?.src),scale:clamp(r?.scale,40,220,120),x:clamp(r?.x,-75,75,0),y:clamp(r?.y,-75,75,0)}
+}
+function transform46(r){return 'translate('+r.x+'%,'+r.y+'%) scale('+r.scale/100+')'}
+function framed46(owner,html){
+ if(!owner?.frame46)return html;
+ const r=fit46(owner.frame46);
+ return r.src?'<span class="framed46">'+html+'<img class="ring46" draggable="false" alt="" src="'+r.src+'" style="transform:'+transform46(r)+'"></span>':html
+}
+function frameEditor46(ui,owner){
+ const c=ui.context(),lib=()=>Array.isArray(c.extensionSettings.sealFrames46)?c.extensionSettings.sealFrames46.filter(photo32):[];
+ let r=fit46(owner.frame46),list=[...new Set(['',r.src,...lib()])];
+ const drafts=new Map(),sliders=[['scale','大小',40,220],['x','左右',-75,75],['y','上下',-75,75]];
+ const box=popup(ui,'头像框','<div class="film32 frames46"><div class="stage46"><span class="framed46">'+ui.$('.bigFace .face').outerHTML+'<img class="ring46" alt="" hidden></span></div><div class="tray46"></div><div class="tune46">'+sliders.map(([key,title,min,max])=>'<label>'+title+'<input type="range" id="'+key+'46" min="'+min+'" max="'+max+'"><output></output></label>').join('')+'</div><div class="pair32"><button data-do="import46" class="act32 blue32">导入头像框</button><button class="act32" data-do="reset46">复位</button></div><small class="note46" role="status">建议用透明 PNG 或 WebP。导入后跨卡共用，点完成只更改当前头像。</small></div>','完成',(k,q,close)=>{
+  if(k==='import46')return upload46(ui,box,'frame',(path,note)=>{
+   c.extensionSettings.sealFrames46=[path,...lib()];c.saveSettingsDebounced();
+   list.splice(1,0,path);select(path);note.textContent='已存入头像框库，取消试戴也会保留。'
+  });
+  if(/^pick46-\d+$/.test(k))select(list[Number(k.slice(7))]);
+  if(k==='reset46'){r=fit46({src:r.src});paint()}
+  if(k==='ok'){
+   if(r.src)owner.frame46={...r};else delete owner.frame46;
+   ui.api.save();close();ui.render()
+  }
+ });
+ const get=s=>box.querySelector(s),ring=get('.ring46'),tray=get('.tray46');
+ function paint(){
+  ring.hidden=!r.src;
+  if(r.src&&ring.getAttribute('src')!==r.src)ring.src=r.src;
+  ring.style.transform=transform46(r);
+  for(const [key] of sliders){
+   const bar=get('#'+key+'46');bar.value=r[key];bar.disabled=!r.src;bar.nextElementSibling.textContent=r[key]+'%'
+  }
+ }
+ function select(src){
+  drafts.set(r.src,r);r=drafts.get(src)||fit46({src});
+  tray.innerHTML=list.map((url,i)=>'<button data-do="pick46-'+i+'" aria-pressed="'+(url===src)+'">'+(url?'<img loading="lazy" src="'+url+'" alt="头像框 '+i+'">':'无框')+'</button>').join('');
+  tray.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});paint()
+ }
+ for(const [key] of sliders)get('#'+key+'46').oninput=e=>{r[key]=Number(e.target.value);paint()};
+ select(r.src)
+}
+
 
 function bubbleShelf44(c){
  const list=c.extensionSettings.sealBubbles44;
@@ -3272,10 +3321,10 @@ function customize43(ui){
  let list=bubbleShelf44(c),pending=null;
  const box=popup(ui,'气泡外观','<div class="film32"><div class="preview43"><div class="msg char"><button data-do="toggle45" class="bubble text43" aria-expanded="false"><span class="original">Listen together?</span><span class="zh43 translation" hidden>今晚一起听歌吗？</span></button></div><div class="msg mine"><button class="bubble text43"><span class="original">好呀，你来选歌。</span></button></div></div><small class="tip45">点英文气泡预览翻译效果</small>'+
   '<section class="library44"><b>我的气泡</b><div class="choices44"></div><div class="save44"><input id="name44" maxlength="48" aria-label="预设名称" placeholder="给这套气泡起个名字"><button class="act32" data-do="store44">存入预设</button></div><small role="status" id="note44"></small></section>'+
-  '<details class="profiles39 tools45"><summary>贴图与挂件</summary><div class="pair32"><label>挂在<select id="side45"><option value="char">对方</option><option value="mine">自己</option><option value="open">译文展开时</option></select></label><label>位置<select id="corner45"><option value="tr">右上</option><option value="tl">左上</option><option value="br">右下</option><option value="bl">左下</option></select></label><label>尺寸<select id="size45"><option>24</option><option selected>32</option><option>40</option><option>48</option></select></label><label class="swing45"><input type="checkbox" id="swing45" checked>摇摆</label></div><button class="act32 blue32" data-do="sticker45">上传贴图</button><small id="uploadNote45">PNG / WebP / JPG · 保存至本机酒馆。左右各一个挂件，同侧共用一个伪元素。</small></details>'+
+  '<div class="film32"><button class="act32" data-do="sticker45">上传贴图</button><small class="note46" role="status">上传后可复制图片地址，位置、大小和动画由 CSS 自由控制。</small></div>'+
   '<label>自定义 CSS · 仅当前好友<textarea id="css43" rows="10" maxlength="20000" spellcheck="false" placeholder=".char .bubble { color: #785276; }">'+ui.esc(f.css43||'')+'</textarea></label><small>.char .bubble 对方　.mine .bubble 我<br>.bubble 双方。.original 原文　.translation 译文<br>.bubble.translated 展开状态。支持 ::before、::after、@keyframes 和媒体查询。仅限文字气泡与本地贴图。</small><div class="pair32"><button class="act32" data-do="example43">载入示例</button><button class="act32" data-do="clear43">恢复默认</button></div><small class="err32" role="status"></small></div>','应用',(k,q,close)=>{
   if(k==='toggle45'){flip45(q('.preview43 .char button'));return}
-  if(k==='sticker45')return sticker45(ui,box,input,preview);
+  if(k==='sticker45')return sticker45(ui,box,input);
   if(/^load44-\d+$/.test(k)){
    const item=list[Number(k.slice(7))];if(!item)return;
    input.value=item.css;name.value=item.name;reset();preview();return
@@ -3814,7 +3863,25 @@ nav button{font-size:11px;display:grid;justify-items:center;gap:2px}
 .msg{display:flex;gap:9px;margin:14px 0;align-items:flex-start}
 .mine{flex-direction:row-reverse}
 .msg .face{width:36px;height:36px;font-size:14px}
-.text43{position:relative;overflow:visible;isolation:isolate}.text43::before,.text43::after,.text43 *::before,.text43 *::after{pointer-events:none!important}.text43 .zh43[hidden]{display:none!important}.film32 .preview43{padding:16px 20px;max-height:235px}.film32 .preview43 .mine{justify-content:flex-start}.film32 small.tip45{margin:-6px 0 0;text-align:center}.tools45 .blue32{margin:12px 0 0;width:100%}#phone .tools45 .swing45{display:flex;align-items:center;justify-content:center;gap:8px}#phone .tools45 #swing45{width:18px;height:18px;appearance:auto;padding:0;accent-color:#6d61d9}.library44{display:grid;grid-template-columns:100%;gap:9px;font-size:14px}.choices44{display:flex;flex-wrap:wrap;gap:6px;max-height:108px;overflow:auto}.choices44:empty{display:none}.choices44 button{max-width:100%;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);border-radius:16px;padding:8px 12px;font-size:13px}.choices44 button[aria-pressed=true],.save44 .act32{color:white;background:#6d61d9}.save44{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.item44{background:var(--paper);padding:12px;border-radius:18px}.item44>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px}.item44 b{overflow-wrap:anywhere}.item44 button{flex:none;color:#e45062;font-size:14px;min-height:34px;padding:0 8px}
+.text43{position:relative;overflow:visible;isolation:isolate}.text43::before,.text43::after,.text43 *::before,.text43 *::after{pointer-events:none!important}.text43 .zh43[hidden]{display:none!important}.film32 .preview43{padding:16px 20px;max-height:235px}.film32 .preview43 .mine{justify-content:flex-start}.film32 small.tip45{margin:-6px 0 0;text-align:center}
+.framed46{position:relative;display:inline-flex;flex:none;vertical-align:middle;pointer-events:none}
+#phone .framed46 .ring46{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;pointer-events:none;border-radius:0;z-index:1}
+#phone .ring46[hidden]{display:none}
+.gallery .bigFace .framed46{display:flex;width:fit-content;margin:28px auto}
+.gallery .bigFace .framed46 .face{margin:0}
+.stage46{display:grid;place-items:center;height:48cqw;background:linear-gradient(130deg,#dce8ff,#f6e8fb 65%,#ffeae0);border-radius:20px;overflow:hidden}
+.stage46 .face{width:29cqw;height:29cqw;font-size:30px}
+.tray46{display:flex;gap:9px;overflow-x:auto;padding:3px}
+#phone .tray46 button{flex:none;width:54px;height:54px;border-radius:15px;background:var(--paper);border:2px solid transparent;padding:3px;font-size:13px}
+#phone .tray46 button[aria-pressed=true]{border-color:#2984ff;background:#3288ff1a;color:#2984ff}
+.tray46 img,.asset46 img{width:100%;height:100%;object-fit:contain}
+.tune46{background:var(--paper);border-radius:16px;padding:6px 12px}
+#phone .tune46 label{display:grid;grid-template-columns:34px 1fr 46px;align-items:center;gap:6px;font-size:13px}
+#phone .tune46 input[type=range]{appearance:auto;width:100%;min-width:0;height:34px;padding:0;accent-color:#2a86ff;touch-action:pan-y;background:transparent}
+.tune46 output{text-align:right;font-variant-numeric:tabular-nums;color:#2984ff}
+.asset46{display:grid;grid-template-columns:34px minmax(0,1fr) 44px;align-items:center;gap:6px}
+.asset46 img{height:34px}.asset46 button{color:#2784f8}
+.library44{display:grid;grid-template-columns:100%;gap:9px;font-size:14px}.choices44{display:flex;flex-wrap:wrap;gap:6px;max-height:108px;overflow:auto}.choices44:empty{display:none}.choices44 button{max-width:100%;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);border-radius:16px;padding:8px 12px;font-size:13px}.choices44 button[aria-pressed=true],.save44 .act32{color:white;background:#6d61d9}.save44{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.item44{background:var(--paper);padding:12px;border-radius:18px}.item44>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px}.item44 b{overflow-wrap:anywhere}.item44 button{flex:none;color:#e45062;font-size:14px;min-height:34px;padding:0 8px}
 .zh43:not([hidden]){display:block;border-top:1px solid #9995;padding-top:7px;margin-top:7px;font-size:.94em;opacity:.9}.zh43[hidden]{display:none!important}.preview43{background:var(--bg);border-radius:16px;box-shadow:inset 0 0 0 1px #9993;padding:10px;overflow:auto;max-height:190px}.preview43 .msg{margin:6px 0}.preview43 .mine{justify-content:flex-end}#phone .film32 #css43{font:13px/1.5 Consolas,monospace!important;tab-size:2;min-height:142px}
 .bubble{max-width:75%;border-radius:5px 18px 18px 18px;text-align:left;background:var(--paper);font-size:var(--size,16px);padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .mine .bubble{color:white;background:linear-gradient(130deg,#29b5ff,#067cf9);border-radius:18px 5px 18px 18px}
