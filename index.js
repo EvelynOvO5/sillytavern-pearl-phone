@@ -106,8 +106,13 @@ async function relay33(url,p,signal,vibe){
  if(!token)throw Error('请在本设备相册设置中填写中转密钥');
  const {model,prompt,negative_prompt,width,height,steps,scale,seed,sampler,scheduler}=p;
  const parameters={params_version:3,prefer_brownian:true,negative_prompt,width,height,steps,scale,seed,sampler,noise_schedule:scheduler,n_samples:1,ucPreset:0,qualityToggle:false,add_original_image:false,deliberate_euler_ancestral_bug:false,dynamic_thresholding:false,legacy:false,legacy_v3_extend:false,sm:false,sm_dyn:false,uncond_scale:1,use_coords:false,characterPrompts:[],reference_image_multiple:[],reference_information_extracted_multiple:[],reference_strength_multiple:[]};
- if(model==='nai-diffusion-5-full')parameters.params_version=4;
- if(model.startsWith('nai-diffusion-4')||model==='nai-diffusion-5-full'){
+ const v5=model.startsWith('nai-diffusion-5-');
+ if(v5){
+  parameters.params_version=4;parameters.noise_schedule='karras';parameters.straight_alpha=true;
+  if(p.transparent)parameters.tag_hint_transparent_background=true;
+  for(const key of ['sm','sm_dyn','reference_image_multiple','reference_information_extracted_multiple','reference_strength_multiple'])delete parameters[key]
+ }
+ if(model.startsWith('nai-diffusion-4')||v5){
   parameters.v4_prompt={caption:{base_caption:prompt,char_captions:[]},use_coords:false,use_order:true};
   parameters.v4_negative_prompt={caption:{base_caption:negative_prompt,char_captions:[]}}
  }
@@ -144,8 +149,15 @@ async function relay33(url,p,signal,vibe){
 
 function studio32(ui){
  const {api,context,esc:E,notify,$,render}=ui;
- const models=['nai-diffusion-4-5-full','nai-diffusion-4-5-curated','nai-diffusion-4-full','nai-diffusion-3','nai-diffusion-5-full'];
- const sizes=['832×1216','1024×1024','1216×832','512×768'];
+ const models=['nai-diffusion-4-5-full','nai-diffusion-4-5-curated','nai-diffusion-4-full','nai-diffusion-3','nai-diffusion-5-full','nai-diffusion-5-curated'];
+ const sizes=['832×1216','1024×1024','1216×832','512×768','768×512','640×640'];
+ const samplers39=[['k_euler_ancestral','Euler Ancestral'],['k_euler','Euler'],['k_dpmpp_2s_ancestral','DPM++ 2S Ancestral'],['k_dpmpp_2m','DPM++ 2M'],['k_dpmpp_2m_sde','DPM++ 2M SDE'],['k_dpmpp_sde','DPM++ SDE']];
+ const schedules39=['karras','native','exponential','polyexponential'];
+ const v539=model=>model?.startsWith('nai-diffusion-5-');
+ const seed39=x=>x===''||(/^\d+$/.test(x)&&Number(x)<=4294967295);
+ const profiles39=()=>context().extensionSettings.sealProfiles39??=[];
+ const profile39=name=>profiles39().find(x=>x.name===name);
+ const orientation39=size=>{const [w,h]=size.split('×').map(Number);return w===h?'square':w<h?'portrait':'landscape'};
  const pending=new WeakSet(),vibes=new WeakMap();
  let jobs=0,chain=Promise.resolve();
  const library=s=>{
@@ -172,6 +184,13 @@ function studio32(ui){
   const pick=v.preset!==undefined?db.list.find(x=>x.name===v.preset):v.artist?db.list.find(x=>x.tags===v.artist):db.list.find(x=>x.name===db.last);
   if(pick){v.artist=pick.tags;v.styleNeg=pick.negative;v.preset=pick.name}
   else if(v.preset){v.artist='';v.styleNeg='';v.preset=''}
+  if(!samplers39.some(([id])=>id===v.sampler))v.sampler='k_euler_ancestral';
+  if(!schedules39.includes(v.scheduler))v.scheduler='karras';
+  if(!sizes.includes(v.size))v.size=sizes[0];
+  v.seed=String(v.seed??'');v.transparent=!!v.transparent&&v539(v.model);
+  const saved=profile39(v.profile);
+  v.personTags=saved?.tags||'';v.personNeg=saved?.negative||'';
+  if(!saved)v.profile='';
   return v
  };
  const opt=(v,t,cur)=>'<option value="'+E(v)+'" '+(v===cur?'selected':'')+'>'+E(t)+'</option>';
@@ -187,6 +206,41 @@ function studio32(ui){
    const y=$('.zone')?.scrollTop;render();if($('.zone'))$('.zone').scrollTop=y||0
   }
  }
+ function profilePanel39(v,pic){
+  const name=pic?pic.profile||'':v.profile;
+  const tags=pic?pic.personTags:v.personTags,negative=pic?pic.personNeg:v.personNeg;
+  return '<details class="profiles39"'+(tags?' open':'')+'><summary>角色档案 · '+E(name||'选择或新建')+'</summary><div class="film32">'+
+   select('profile39','账号共用',[['','不使用 / 自定义'],...profiles39().map(x=>[x.name,x.name])],name)+
+   '<label>档案名<input id="personName39" maxlength="64" placeholder="例如 user、海德" value="'+E(name)+'"></label>'+
+   field('personTags39','角色提示词',tags,3)+field('personNeg39','角色负面 · 可留空',negative,2)+
+   '<div class="pair32">'+button('store39','保存档案')+button('remove39','删除档案')+'</div><small id="profileInfo39">同名保存会更新。角色标签单独追加到绘图请求，不会被 AI 改写。清空选择可停用。</small></div></details>'
+ }
+ function fill39(q,x){
+  q('#personName39').value=x?.name||'';q('#personTags39').value=x?.tags||'';q('#personNeg39').value=x?.negative||'';
+  q('[data-do="remove39"]').textContent='删除档案';
+  q('.profiles39 summary').textContent='角色档案 · '+(x?.name||'选择或新建')
+ }
+ function manage39(k,q){
+  if(!['store39','remove39'].includes(k))return false;
+  const c=context(),menu=q('#profile39'),list=profiles39(),info=q('#profileInfo39');
+  const name=q('#personName39').value.trim(),tags=q('#personTags39').value.trim(),negative=q('#personNeg39').value.trim();
+  let next;
+  if(k==='store39'){
+   if(!name||!tags){info.textContent='请填写档案名和角色提示词';return true}
+   next={name,tags,negative};c.extensionSettings.sealProfiles39=[next,...list.filter(x=>x.name!==name)];
+   info.textContent='已保存到全局角色档案'
+  }else{
+   if(!menu.value){info.textContent='请先选择档案';return true}
+   const del=q('[data-do="remove39"]');
+   if(del.textContent!=='确认删除'){del.textContent='确认删除';info.textContent='再次点击将从账号档案库删除';return true}
+   c.extensionSettings.sealProfiles39=list.filter(x=>x.name!==menu.value);
+   info.textContent='档案已删除，历史照片保留原参数'
+  }
+  c.saveSettingsDebounced?.();fill39(q,next);
+  menu.innerHTML=opt('','不使用 / 自定义',next?.name||'')+profiles39().map(x=>opt(x.name,x.name,next?.name)).join('');
+  return true
+ }
+ const seedField39=(value,id='seed39')=>'<label>种子 · 留空随机<input id="'+id+'" type="text" inputmode="numeric" placeholder="0 – 4294967295" value="'+E(String(value??''))+'"></label>';
  async function setup(){
   const a=api.session,s=a.state,v=cfg(s);
   let keys;
@@ -201,10 +255,14 @@ function studio32(ui){
    '<label>中转密钥 <span id="saved33"></span><input type="password" autocomplete="new-password" id="relayKey32" placeholder="填写中转 Key，已配置可留空"></label>'+
    '<label class="remember34">在本浏览器记住中转密钥<input type="checkbox" id="remember33"></label><small>默认仅本标签页有效。勾选后以明文保存在当前站点，其他酒馆脚本也能读取。手机需单独填写，请使用可信网络。不会调用官方密钥。</small>'+button('forget33','清除本机中转密钥')+'</div><div id="officialBox33">'+
    '<label>酒馆 NovelAI 密钥 · '+(exists()?'已配置':'未配置')+'<input type="password" autocomplete="new-password" id="token32" placeholder="留空沿用酒馆密钥"></label><small>填写并保存会更新酒馆共用的 NovelAI 密钥。请只在本机或 HTTPS 页面输入。</small></div>'+
-   select('model32','模型',models,v.model)+select('size32','画幅',sizes,v.size)+
-   '<small id="vibeHint34">Vibe 支持中转的 V4 / V4.5。V5 暂不支持 Vibe。</small><div id="vibeBox34"><label>Vibe · 风格参考<input type="file" id="file34" accept="image/png,image/jpeg,image/webp,.naiv4vibe"></label><small id="ref34">'+E(v.vibe?.file.name||'未选择参考图')+'</small><div class="pair32"><label>参考强度<input type="number" id="strength34" min="0" max="1" step="0.05" value="'+(v.vibe?.strength??0.6)+'"></label><label>信息提取量<input type="number" id="info34" min="0" max="1" step="0.05" value="'+(v.vibe?.info??1)+'"></label></div>'+button('clear34','移除参考')+'<small>仅当前对话本次打开期间生效。生图会把所选图片发到中转编码，可能另收费。导入 .naiv4vibe 则使用最接近的现有编码。</small></div>'+
+   select('model32','模型',models.map((id,i)=>[id,['V4.5 Full','V4.5 Curated','V4 Full','V3','V5 Full','V5 Curated'][i]]),v.model)+
+   '<div class="pair32">'+select('orientation39','画面方向',[['portrait','竖图'],['landscape','横图'],['square','方图']],orientation39(v.size))+select('size32','分辨率',sizes,v.size)+'</div>'+
+   select('sampler39','采样器',samplers39,v.sampler)+select('schedule39','噪声调度',schedules39,v.scheduler)+seedField39(v.seed)+
+   '<div id="alphaBox39">'+select('alpha39','透明背景 · V5',[['off','关闭'],['on','开启 · PNG']],v.transparent?'on':'off')+'<small id="notice39"></small></div>'+
+   '<small id="vibeHint34">Vibe 支持中转的 V4 / V4.5。V5 暂无 Vibe，噪声调度固定为 Karras。</small><div id="vibeBox34"><label>Vibe · 风格参考<input type="file" id="file34" accept="image/png,image/jpeg,image/webp,.naiv4vibe"></label><small id="ref34">'+E(v.vibe?.file.name||'未选择参考图')+'</small><div class="pair32"><label>参考强度<input type="number" id="strength34" min="0" max="1" step="0.05" value="'+(v.vibe?.strength??0.6)+'"></label><label>信息提取量<input type="number" id="info34" min="0" max="1" step="0.05" value="'+(v.vibe?.info??1)+'"></label></div>'+button('clear34','移除参考')+'<small>仅当前对话本次打开期间生效。生图会把所选图片发到中转编码，可能另收费。导入 .naiv4vibe 则使用最接近的现有编码。</small></div>'+
    '<div class="pair32"><label>步数 1–28<input type="number" id="steps32" min="1" max="28" value="'+E(v.steps)+'"></label><label>引导 1–10<input type="number" step=".5" id="scale32" min="1" max="10" value="'+E(v.scale)+'"></label></div>'+
-   field('neg32','默认负面提示词',v.negative,2)+styles(v,v.artist)+
+   field('neg32','默认负面提示词',v.negative,2)+styles(v,v.artist)+profilePanel39(v)+
+   '<small>保存设置后，所选角色档案会用于当前线路的新图，包括自动配图。只想偶尔使用，请在创作照片时选择。</small>'+
    '<small>选中的画师串用于之后的新图。原图保存在本机酒馆，手机存档仅含路径和参数。</small>'),'保存',async(k,q,close)=>{
     if(k==='clear34'){
      q('#file34').value='';q('#file34').dataset.clear='yes';q('#ref34').textContent='未选择参考图';return
@@ -216,7 +274,7 @@ function studio32(ui){
      }catch{q('.err32').textContent='请检查中转地址和浏览器存储权限'}
      return
     }
-    if(handleStyle(k,q,v,s))return;
+    if(manage39(k,q)||handleStyle(k,q,v,s))return;
     if(k!=='ok')return;
     const val=id=>q('#'+id+'32').value.trim(),mode=val('mode'),steps=+val('steps'),scale=+val('scale'),useRelay=val('route')==='relay',key=useRelay?'':val('token');
     let relay='',credential='';
@@ -227,6 +285,10 @@ function studio32(ui){
      if(mode!=='off'&&!credential)return q('.err32').textContent='请填写中转密钥'
     }
     const err=t=>q('.err32').textContent=t;
+    const seed=q('#seed39').value.trim(),sampler=q('#sampler39').value,scheduler=q('#schedule39').value;
+    if(!seed39(seed))return err('种子请留空或填入 0 到 4294967295 之间的整数');
+    const profile=q('#profile39').value,person=profile39(profile);
+    if((person?.tags||'')!==q('#personTags39').value.trim()||(person?.negative||'')!==q('#personNeg39').value.trim())return err('请先保存角色档案或清空选择');
     const model=val('model'),fileInput=q('#file34');let vibe;
     if(useRelay&&model.startsWith('nai-diffusion-4')){
      const old=v.vibe?.endpoint===relay&&v.vibe.model===model&&!fileInput.dataset.clear?v.vibe:null;
@@ -254,7 +316,7 @@ function studio32(ui){
       catch{return notify('浏览器无法保存中转密钥')}
      }
      if(vibe)vibes.set(s,vibe);else vibes.delete(s);
-     s.nai32={mode,relay,steps,scale,model:val('model'),size:val('size'),negative:val('neg'),artist:val('artist'),styleNeg:val('styleNeg'),preset:v.styles.find(x=>x.name===val('style')&&x.tags===val('artist')&&(x.negative||'')===val('styleNeg'))?.name||''};
+     s.nai32={mode,relay,steps,scale,seed,sampler,scheduler,profile,transparent:v539(model)&&q('#alpha39').value==='on',model:val('model'),size:val('size'),negative:val('neg'),artist:val('artist'),styleNeg:val('styleNeg'),preset:v.styles.find(x=>x.name===val('style')&&x.tags===val('artist')&&(x.negative||'')===val('styleNeg'))?.name||''};
      const db=library(s);db.last=s.nai32.preset;context().saveSettingsDebounced?.();
      close();api.save();repaint();notify('文生图设置已保存')
     };
@@ -273,7 +335,21 @@ function studio32(ui){
     get('remember33').checked=!!localStorage.getItem('sealphone:relay:'+url)
    }catch{}
   }
+  function resize39(){
+   const direction=get('orientation39').value,size=get('size32'),previous=size.value||v.size;
+   const choices=sizes.filter(x=>orientation39(x)===direction);
+   const pick=choices.find(x=>x===previous||x===previous.split('×').reverse().join('×'))||choices[0];
+   size.innerHTML=choices.map(x=>opt(x,x,pick)).join('')
+  }
+  get('orientation39').onchange=resize39;resize39();
+  let lastNoise=v.scheduler;
+  const noise=get('schedule39');
+  noise.onchange=()=>{if(!noise.disabled)lastNoise=noise.value};
   function updateVibe(){
+   const five=v539(get('model32').value||v.model);
+   noise.disabled=five;noise.value=five?'karras':lastNoise;
+   get('alphaBox39').style.display=five?'':'none';
+   get('notice39').textContent=get('route32').value==='relay'?'透明效果取决于中转和画面内容。':'旧版酒馆可能不转发 V5 参数，透明背景仅能靠提示词引导。';
    const show=get('route32').value==='relay'&&get('model32').value.startsWith('nai-diffusion-4');
    get('vibeBox34').style.display=show?'':'none';get('vibeHint34').style.display=show?'none':''
   }
@@ -313,6 +389,7 @@ function studio32(ui){
   menu.innerHTML=opt('','无 / 自定义',picked)+db.list.map(x=>opt(x.name,x.name,picked)).join('');return true
  }
  ui.root.addEventListener('change',e=>{
+  if(e.target.id==='profile39')fill39($,profile39(e.target.value));
   if(e.target.id==='style32'&&$('#artist32'))apply34($,library(api.session.state).list.find(o=>o.name===e.target.value))
  });
  ui.root.addEventListener('input',e=>{
@@ -404,21 +481,24 @@ function studio32(ui){
   const a=api.session,s=a.state,v=cfg(s),pic=(s.album32||[]).find(x=>x.src===src&&photo32(src));
   const desc=m?.postImage||m?.text||pic?.desc||'';
   if(m&&pending.has(m))return notify('照片正在生成，稍后再看');
-  const image=x=>'<a href="'+x.src+'" download="'+x.src.split('/').pop()+'"><img class="view32" src="'+x.src+'" alt="照片"><span>保存原图 ↓</span></a><small>'+E(x.model)+' · '+E(x.size)+' · '+E(x.steps)+' 步 · '+E(x.scale)+' CFG · Seed '+E(x.seed)+'</small>';
+  const image=x=>'<a href="'+x.src+'" download="'+x.src.split('/').pop()+'"><img class="view32" src="'+x.src+'" alt="照片"><span>保存原图 ↓</span></a><small>'+E(x.model)+' · '+E(x.size)+' · '+E(x.steps)+' 步 · '+E(x.scale)+' CFG · Seed '+E(x.seed)+(x.sampler?' · '+E(x.sampler)+' · '+E(x.scheduler)+(x.transparent?' · 透明背景':''):'')+'</small>';
   const can=v.mode!=='off';
   const box=popup(ui,pic?'照片':'创作照片',wrap((pic?image(pic):'')+(pic&&ui.page==='相册'?button('remove37',pic.hidden37?'恢复或删除':'删除照片','red7'):'')+(menu?button('menu','消息操作'):'')+
    field('desc32','画面描述',desc,2)+(can?button('write','AI 写提示词'):'')+
-   field('prompt32','正面提示词',pic?.prompt,4)+styles(v,pic?.artist??v.artist)+field('negative32','负面提示词',pic?.negative??(v.styleNeg||v.negative),2)+
+   field('prompt32','正面提示词',pic?.prompt,4)+profilePanel39(v,pic)+seedField39(v.seed,'drawSeed39')+(pic?button('reuse39','沿用原图种子 · '+E(pic.seed)):'')+styles(v,pic?.artist??v.artist)+field('negative32','负面提示词',pic?.negative??(v.styleNeg||v.negative),2)+
    (can?'<small>使用当前设置 '+E(v.model)+' · '+E(v.size)+(v.vibe?' · Vibe 已启用':'')+'。画师标签会加在正面提示词前。每次生成可能消耗 Anlas，旧图保留在相册。</small>'+button('draw',pic?'重新生成':'生成照片','blue32'):button('setup','设置 NovelAI'))),'完成',async(k,q,close)=>{
     if(k==='ok')return close();
+    if(k==='reuse39'&&pic){q('#drawSeed39').value=String(pic.seed);return}
     if(k==='remove37'&&pic&&!box.busy32){close();return remove37(a,pic)}
     if(k==='menu'){close();return menu()}
     if(k==='setup'){close();return setup()}
-    if(handleStyle(k,q,v,s))return;
+    if(manage39(k,q)||handleStyle(k,q,v,s))return;
     if(!can||!['write','draw'].includes(k))return;
     const val=id=>q('#'+id+'32').value.trim(),err=q('.err32'),description=val('desc'),prompt=val('prompt');
     if(k==='write'&&!description){err.textContent='请先描述画面';return}
-    if(k==='draw'&&!prompt){err.textContent='请先填写提示词或让 AI 编写';return}
+    const seed=q('#drawSeed39').value.trim(),profile=q('#profile39').value,personTags=q('#personTags39').value.trim(),personNeg=q('#personNeg39').value.trim();
+    if(k==='draw'&&!seed39(seed)){err.textContent='种子请留空或填写 0 到 4294967295 的整数';return}
+    if(k==='draw'&&!prompt&&!personTags){err.textContent='请先填写提示词或让 AI 编写';return}
     if(m&&pending.has(m)){err.textContent='这张照片正在处理';return}
     const control=q('[data-do="'+k+'"]');
     if(box.busy32)return;
@@ -429,7 +509,7 @@ function studio32(ui){
       const value=await write(a,m,description);
       if(box.isConnected&&val('prompt')===prompt)q('#prompt32').value=value
      }else{
-      const x=await enqueue(a,m,{...v,artist:val('artist'),negative:val('negative')},description,prompt);
+      const x=await enqueue(a,m,{...v,seed,profile,personTags,personNeg,artist:val('artist'),negative:val('negative')},description,prompt);
       if(x&&box.isConnected&&active(a,m))editor(m,x.src,menu)
      }
     }catch(e){err.textContent=e.message;notify(e.message)}
@@ -467,12 +547,16 @@ function studio32(ui){
    try{
     if(!valid())throw Error('当前任务已取消');
     if(v.relay&&!token33(v.relay))throw Error('请在本设备相册设置中填写中转密钥');
-    if(!prompt)prompt=await write(a,m,desc);
+    if(!prompt&&(automatic||!v.personTags))prompt=await write(a,m,desc);
     if(!valid())throw Error('当前任务已取消');
     const {model,size,steps,scale,negative,artist}=v;
     if(!models.includes(model)||!sizes.includes(size)||!(steps>=1&&steps<=28&&scale>=1&&scale<=10))throw Error('请检查文生图设置');
-    const [width,height]=size.split('×').map(Number),seed=Math.floor(Math.random()*4294967295);
-    const params={model,prompt:[artist,prompt].filter(Boolean).join(', '),negative_prompt:automatic?(v.styleNeg||negative):negative,width,height,steps,scale,seed,sampler:'k_euler_ancestral',scheduler:'karras',upscale_ratio:1};
+    if(!seed39(v.seed))throw Error('请检查种子设置');
+    const [width,height]=size.split('×').map(Number),seed=v.seed===''?Math.floor(Math.random()*4294967296):Number(v.seed);
+    const {sampler,transparent,profile,personTags,personNeg}=v,scheduler=v539(model)?'karras':v.scheduler;
+    const baseNegative=automatic?(v.styleNeg||negative):negative;
+    const finalPrompt=[artist,personTags,prompt,transparent?'transparent background':''].filter(Boolean).join(', ');
+    const params={model,prompt:finalPrompt,negative_prompt:[baseNegative,personNeg].filter(Boolean).join(', '),width,height,steps,scale,seed,sampler,scheduler,transparent,upscale_ratio:1};
     const src=await timed(a,v.relay?'相册 · NAI 中转':'相册 · NovelAI',async signal=>{
      const {saveBase64AsFile}=await import('/scripts/utils.js');
      if(!valid()||signal.aborted)throw Error('当前任务已取消');
@@ -490,7 +574,7 @@ function studio32(ui){
      return path
     });
     if(!valid())throw Error('当前任务已取消');
-    const entry={src,desc,prompt,artist,negative,model,size,steps,scale,seed};
+    const entry={src,desc,prompt,artist,negative:baseNegative,model,size,steps,scale,seed,sampler,scheduler,transparent,profile,personTags,personNeg};
     (a.state.album32??=[]).unshift(entry);if(m)m.art32=src;
     await api.save();return entry
    }finally{jobs--;if(m)pending.delete(m);if(active(a))repaint()}
@@ -3212,7 +3296,7 @@ main{animation:enter .2s ease-out}
 .hero{height:auto;aspect-ratio:900/486;width:100%}.hero .cover{position:absolute;inset:0;overflow:hidden}.hero .cover img{display:block;width:100%;height:100%;object-fit:cover}.cropper #crop{height:auto;max-width:100%;object-fit:contain}.cropper .cut-cover{aspect-ratio:900/486;border-radius:9px}.cropper .cut-wallpaper{aspect-ratio:640/1120}.summary .online{color:#31976b;margin-top:4px}.summary p{margin:0;padding:11px 0;color:var(--sub);border-bottom:1px solid var(--line)}
 #phone .done{color:white;background:#0996ff;padding:6px 15px;font-size:14px;border-radius:18px;min-height:31px}.infoPage header:has(.done)>button:first-child{width:58px;text-align:left}.editSheet{padding:12px 16px 24px}.identity{display:flex;align-items:center;gap:14px;padding:6px 6px 2px}.identity .face{width:57px;height:57px;font-size:22px}.identity strong{font-size:19px}.identity small{margin-top:4px}.editSheet h4{margin:16px 6px 6px;font-weight:500}.editSheet>.card{border-radius:15px;padding:0 15px}.editLine{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:49px}.editLine span,.editLine b{font-size:14px;font-weight:500;flex:none}.editLine input:not([type=checkbox]){text-align:right;flex:1;font-size:15px}.editLine+.editLine,.editSheet details,.editSheet textarea+.editLine{border-top:1px solid var(--line)}.editSheet textarea{display:block;padding:12px 0;font-size:15px;line-height:1.5}.editSheet>small{display:block;margin:7px 6px;line-height:1.55}.editSheet details{padding:14px 0;font-size:14px}.editSheet summary{cursor:pointer}.editSheet details p{overflow-wrap:anywhere}.resetBox{text-align:center;margin-top:18px;font-size:14px}
 .zoneMode #status{background:#ebf5ff}.zoneMode.dark #status{background:#15212e}.zone{padding:0 0 14px;background:var(--bg)}.zoneHead{padding:0 16px 15px;background:linear-gradient(#ebf5ff,#f5faff 64%,var(--paper))}.dark .zoneHead{background:linear-gradient(#15212e,var(--paper))}.zoneHead>.line:first-child{height:40px;font-size:16px;gap:15px}.zoneHead>.line:first-child b{text-align:left}.zoneUser{padding:22px 0 15px;gap:13px}.zoneUser .face{width:64px;height:64px;font-size:25px;box-shadow:0 0 0 3px #ffffffb0}.zoneUser strong{font-size:19px}.zoneUser small{margin-top:4px}.friends img{width:18px;height:18px;object-fit:cover;border:1px solid var(--paper);border-radius:50%;margin-right:-5px;vertical-align:middle}.shortcuts{display:flex;justify-content:space-between;margin:5px 1px 0}.shortcuts button{display:grid;justify-items:center;gap:6px;font-size:12px;min-width:40px}.zone svg{width:21px;height:21px}.zone .selected{color:var(--blue)}.composer{display:flex;gap:14px;padding:12px 14px;border-radius:15px;margin:12px;background:var(--paper);color:var(--sub);font-size:14px}.zone article{background:var(--paper);margin:10px 0;padding:15px;overflow-wrap:anywhere}.zone article .face{width:39px;height:39px;font-size:16px}.zone article b{font-weight:550}.zone article p{white-space:pre-wrap;margin:10px 0;font-size:15px;line-height:1.65}.zone article>.line:first-child b,.remark b,.likers{color:#496589}.dark .zone article b,.dark .likers{color:#99c9ff}.toolsPost{margin:12px 0 9px;gap:20px}.toolsPost button{min-width:23px;min-height:27px}.commentBox{margin-top:12px;gap:8px}.zone article .commentBox .face{width:26px;height:26px;font-size:12px}.commentBox input{flex:1;background:var(--bg);border-radius:16px;padding:7px 12px;font-size:13px}.commentBox button{font-size:13px}.remark{display:flow-root;overflow-wrap:anywhere}.remark .more29{float:right;min-width:32px;min-height:28px;margin:-4px 0 0 6px;color:var(--sub);font-size:11px;letter-spacing:1px}.remark,.likers{font-size:13px;padding:3px 0}.likers svg{width:15px;height:15px}.postPic{display:block;max-width:100%;max-height:340px;border-radius:9px;object-fit:contain}.emptyZone{color:var(--sub);text-align:center;padding:42px 0;font-size:13px}.emptyZone svg{width:38px;height:38px;stroke-width:1.2;opacity:.6}.draftBox textarea{margin:12px 0}.zone>.row{padding-left:16px}
-.hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}#phone .film32 .remember34{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}#phone #remember33{padding:0!important;margin:0!important;border:0!important;box-sizing:border-box;position:relative}#phone #remember33:before{position:absolute;left:2px;top:2px;margin:0}#phone .film32 #relayBox33>*{margin-bottom:9px}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.bar38{display:flex;align-items:center;justify-content:space-between;padding:5px 2px}.erase38{color:#ee4259;font-weight:600;padding:8px 12px}.erase38:disabled{opacity:.4}.tiles32 .pick38{position:relative}.pick38 span{position:absolute;right:6px;bottom:6px;display:grid;place-items:center;border:2px solid white;border-radius:50%;width:23px;height:23px;background:#0003;color:white;font-size:14px;font-weight:bold;box-shadow:0 1px 4px #0003}.pick38[aria-pressed=true] span{background:#167cf5}.pick38[aria-pressed=true] img{opacity:.65;transform:scale(.92);border-radius:8px}.album32 .center button{padding:10px}
+.hint32{display:block;background:linear-gradient(135deg,#8978c9,#e6a589);color:white;padding:16px;border-radius:12px;margin-bottom:6px;text-align:center}.film32,.album32{font-size:14px;text-align:left}.film32{display:grid;gap:12px;min-width:0;grid-template-columns:100%}.profiles39{border-radius:14px;background:var(--paper);padding:12px}.profiles39 summary{cursor:pointer;font-weight:600;color:#2881ee;overflow-wrap:anywhere}.profiles39[open] summary{margin-bottom:12px}.profiles39 .film32{background:var(--bg);padding:8px;border-radius:10px}.film32 #alphaBox39 small{margin-top:6px}.film32 label{display:grid;gap:6px;font-weight:600;font-size:13px;min-width:0}.film32 small,.album32 small{display:block;color:var(--sub);line-height:1.55;font-size:12px}.film32 input,.film32 select,.film32 textarea{font:400 14px/1.45 system-ui!important;display:block!important;width:100%;min-width:0;border:0;border-radius:12px;background:var(--paper);color:var(--ink);padding:10px;resize:vertical}#phone .film32 .remember34{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:10px}#phone #remember33{padding:0!important;margin:0!important;border:0!important;box-sizing:border-box;position:relative}#phone #remember33:before{position:absolute;left:2px;top:2px;margin:0}#phone .film32 #relayBox33>*{margin-bottom:9px}.film32 .err32{color:#e26449}.pair32{display:grid;grid-template-columns:1fr 1fr;gap:8px}.act32{background:var(--paper);padding:10px 12px;border-radius:18px;color:#2881ee;font-size:14px;font-weight:600}.film32 .blue32{background:#207cf5;color:#fff}.film32 a{display:grid;gap:8px;text-align:center;color:#2981ef;text-decoration:none}.view32{max-height:54cqw;width:100%;object-fit:contain;border-radius:14px}.album32{padding:10px 14px 36px}.hero32{padding:20px;border-radius:22px;margin:4px 0 14px;background:radial-gradient(circle at 85% 25%,#ffdd9b,transparent 32%),linear-gradient(125deg,#404e95,#ad80bf 52%,#f19c84);color:white}.hero32 h1{margin:6px 0 18px;color:white;font-size:26px}.hero32 small{color:#fffe;letter-spacing:1px}.hero32 .act32{background:white;color:#435491}.bar38{display:flex;align-items:center;justify-content:space-between;padding:5px 2px}.erase38{color:#ee4259;font-weight:600;padding:8px 12px}.erase38:disabled{opacity:.4}.tiles32 .pick38{position:relative}.pick38 span{position:absolute;right:6px;bottom:6px;display:grid;place-items:center;border:2px solid white;border-radius:50%;width:23px;height:23px;background:#0003;color:white;font-size:14px;font-weight:bold;box-shadow:0 1px 4px #0003}.pick38[aria-pressed=true] span{background:#167cf5}.pick38[aria-pressed=true] img{opacity:.65;transform:scale(.92);border-radius:8px}.album32 .center button{padding:10px}
 .tiles32{margin:14px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.tiles32 button{aspect-ratio:1;overflow:hidden;border-radius:9px;padding:0}.tiles32 img{width:100%;height:100%;object-fit:cover}.zone .generated32{width:65%;display:block;border-radius:14px;max-height:82cqw;object-fit:cover}
 
 .sheet7{position:absolute;inset:0;z-index:5;background:#10142860;display:flex;align-items:flex-end;backdrop-filter:blur(3px)}.panel7{background:var(--bg);color:var(--ink);padding:8px 16px 30px;width:100%;max-height:88%;overflow:auto;overscroll-behavior:contain;border-radius:25px 25px 0 0;animation:raise7 .19s ease-out}.panel7 p{overflow-wrap:anywhere}.grip7{margin:auto;width:35px;height:4px;background:#92929870;border-radius:5px}.sheetHead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:9px 0 16px;font-size:16px}.sheetHead button{color:var(--blue);justify-self:start;min-height:32px}.sheetHead button:last-child{justify-self:end;font-weight:600}.panel7 textarea{resize:none;font-size:16px;line-height:1.5;margin-bottom:8px;user-select:text}.panel7 small{display:block;margin:5px;color:var(--sub)}.red7,.options7,.sample7{background:var(--paper);padding:14px;width:100%;border-radius:15px}.sample7{color:var(--sub);margin-bottom:12px;overflow-wrap:anywhere;max-height:95px;overflow:hidden}.options7{padding:0}.options7 button{display:block;width:100%;padding:12px;color:var(--blue);font-size:16px}.options7 button+button{border-top:1px solid var(--line)}.options7 button:last-child,.red7{color:#ff3b30}.redCard{background:linear-gradient(145deg,#ff7853,#db3440);color:#fff0bf;padding:22px;border-radius:19px;text-align:center;margin:10px 0 14px;overflow-wrap:anywhere}.redCard b,.redCard label{display:block;font-size:32px;margin:10px 0;font-weight:550}.redCard input{width:72%;color:white;text-align:center}.redCard input::placeholder{color:#ffffff90}.redCard button{display:block;background:#ffdb91;color:#974422;font-size:24px;border-radius:50%;width:56px;height:56px;margin:15px auto 0}.bubble.cash{padding:0;background:#ff8957;color:white;width:64%;overflow:hidden}.cashTop{display:flex;gap:11px;align-items:center;padding:16px 12px}.cashTop .grow span{font-size:12px;opacity:.9}.cashTop b{font-size:15px;font-weight:500}.cashFoot{display:block;background:var(--paper);color:var(--sub);padding:7px 12px;font-size:11px}.pouch{width:30px;height:38px;border-radius:4px;background:radial-gradient(circle at 50% 38%,#ffe3a1 0 20%,transparent 22%),linear-gradient(#fb5642 38%,#d33a28 39%)}.cash.opened{opacity:.74}.sound{display:flex;gap:12px;align-items:center;min-width:70px}.transcript:not([hidden]){display:block;margin-top:8px;padding-top:7px;border-top:1px solid #aaa6}.quoted,.quote7{font-size:12px;opacity:.8;padding:5px 8px;background:#85868c24;border-radius:6px;margin-bottom:6px}.quote7{display:flex;margin:0 14px;align-items:center}.quote7 button{font-size:19px;width:26px}.bubble.stickerPic,.bubble.imagePic{padding:0;overflow:hidden;max-width:60%}.bubble.stickerPic{background:none;width:106px}.bubble.imagePic img,.bubble.stickerPic img{width:100%;max-height:260px;object-fit:contain}.bubble.imagePic>span:not(.quoted){display:block;padding:7px 10px;font-size:13px}.full7{width:100%;object-fit:contain;max-height:48dvh;border-radius:13px}.upload7{position:relative;background:var(--paper);display:grid;place-items:center;border-radius:15px;padding:12px;min-height:95px;margin-bottom:12px;color:var(--blue)}.upload7 img{max-width:100%;max-height:21dvh;object-fit:contain}.upload7 input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.packs7,.emoji7{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.packs7 button{border-radius:13px;background:var(--paper);padding:6px;font-size:11px}.packs7 button:first-child{font-size:24px;color:var(--blue);min-height:65px}.packs7 img{width:100%;aspect-ratio:1;object-fit:contain}.emoji7{grid-template-columns:repeat(8,1fr);margin-top:16px;font-size:22px}.noticeMsg{display:block;margin:12px auto;color:var(--sub);font-size:12px}.msg [data-go^=msg]{user-select:none;-webkit-touch-callout:none}.tools [data-go=packet]{color:#f14a43}#phone aside{z-index:9}@keyframes raise7{from{transform:translateY(55px);opacity:.4}}
