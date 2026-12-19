@@ -2351,7 +2351,7 @@ async function mount(css){
  let html='';
  if(page==='home')html=`<div class="desk"><div class="widgets"><div class="glass widget"><span id="plotDate">${date()}</span><b id="clock">${time()}</b><span>剧情时间</span></div>${btn(s.person?'chat':'add',face(false)+`<strong class="cut">${n}</strong><span>${id?s.person?s.person.world?esc(s.person.world):'QQ · 私聊':'QQ · 联系人':'请打开单人对话'}</span>`,'glass widget avatar')}</div><div class="grid">${Object.keys(apps).slice(0,6).concat('相册').map(app).join('')}</div><div style="flex:1"></div><div class="dots">●</div><div class="grid dock glass">${Object.keys(apps).slice(6,-1).map(app).join('')}</div></div>`;
  else if(page==='相册')html=id?studio.album(head,btn):head('home','相册')+'<p class="center">请先打开单人对话</p>';
- else if(page==='外观')html=head('home','外观')+'<div class="scroll look26"><h4>桌面壁纸</h4><div class="preview26">'+btn('wall26','更换壁纸')+'</div>'+(wall?btn('clear26wall','恢复默认壁纸','row link'):'')+'<h4>应用图标</h4><div class="card">'+Object.keys(apps).map(k=>'<div class="row">'+btn('icon26'+k,'<span class="icon" style="background:'+apps[k][0]+'">'+(local26(look[k])?'<img class="official" src="'+look[k]+'" alt="">':apps[k][1])+'</span>'+k,'grow line')+btn('icon26'+k,'更换','link')+(local26(look[k])?btn('clear26'+k,'还原','link'):'')+'</div>').join('')+'</div></div>';
+ else if(page==='外观')html=head('home','外观')+'<div class="scroll look26"><h4>聊天气泡</h4><div class="card">'+btn('shelf44','<span class="grow">气泡预设</span><span class="link">'+bubbleShelf44(context()).length+' 套　›</span>','row line')+'</div><h4>桌面壁纸</h4><div class="preview26">'+btn('wall26','更换壁纸')+'</div>'+(wall?btn('clear26wall','恢复默认壁纸','row link'):'')+'<h4>应用图标</h4><div class="card">'+Object.keys(apps).map(k=>'<div class="row">'+btn('icon26'+k,'<span class="icon" style="background:'+apps[k][0]+'">'+(local26(look[k])?'<img class="official" src="'+look[k]+'" alt="">':apps[k][1])+'</span>'+k,'grow line')+btn('icon26'+k,'更换','link')+(local26(look[k])?btn('clear26'+k,'还原','link'):'')+'</div>').join('')+'</div></div>';
 
  else if(page==='设置')html=head('home','',btn('apply','保存'))+`<div class="scroll"><h1>设置</h1>${profile}${lineSettings9(s)}<h4>照片与相册</h4><div class="card">${btn('nai32','NovelAI 文生图　›','row link')}</div><h4>模型与连接</h4><div class="card"><button class="row link" data-go="jobs17">API 后台 · 请求记录与运行状态　›</button></div><div class="card">${row('回复来源',`<select id="mode"><option value="st">跟随酒馆</option><option value="custom" ${s.mode==='custom'?'selected':''}>独立 API</option></select>`)}<div id="custom" ${s.mode==='st'?'hidden':''}>${row('接口',input('url',s.server||api.url,'https://…/v1'))}${row('密钥',input('key',s.server&&s.server!==api.url?'':api.key,'仅本页有效','password'))}${row('模型',input('model',s.model,'输入模型 ID').replace('<input','<input autocomplete="off"')+'<datalist id="models">'+modelList.map(x=>`<option value="${esc(x)}"></option>`).join('')+'</datalist>')}<button data-go="models" class="row link">获取模型列表</button><button data-go="choose8" class="row link" ${modelList.length?'':'hidden'}>选择模型</button><small>OpenAI 兼容接口，需允许跨域。地址和密钥本页共享，刷新清空。生成会发送角色设定、近期私聊与所选正文。</small></div></div><h4>图片识别 · 当前对话</h4><div class="card">${row('AI 识图',`<input role="switch" type="checkbox" id="vision" style="flex:none;margin-left:auto" ${s.vision?'checked':''}>`)}</div><small class="hint8">开启后，回复和主动互动会把上下文中最近 4 张照片或表情包（含直链）发送给当前模型，可能增加费用。需支持视觉的聊天补全接口。关闭时只发文字。</small><h4>聊天上下文 · 最多 200 楼</h4><div class="card">${row('默认读取正文',`<select id="depth">${options9(s.depth)}</select>`)}<small class="hint8">${s.solo?'独立线不读取正文。':'好友可在聊天设置单独调整。楼数越多，费用越高，可能超出模型限制。'}</small><textarea id="style"  rows="3" placeholder="自定义回复风格…">${esc(s.style)}</textarea></div>${interactionOptions(s,row)}<h4>显示与亮度</h4><div class="card">${['dark','large'].map((k,i)=>row(i?'放大聊天文字':'深色模式',`<input type="checkbox" id="${k}" style="flex:none;margin-left:auto" ${s[k]?'checked':''}>`)).join('')}${row('桌面壁纸',`<select id="wall">${['珍珠粉','深海蓝','日落'].map((v,i)=>`<option value="${i}" ${s.wall===i?'selected':''}>${v}</option>`).join('')}</select>`)}</div><h4>手机存档 · ${s.solo?"独立线":"正文线"}</h4><div class="card post">${n} · ${s.people.length} 位好友 · ${s.people.reduce((n,f)=>n+f.log.length,0)} 条消息<br><small>${esc(id?JSON.parse(id)[1]:'尚未连接')}</small><br><small>独立存档同步 · ${esc(api.store?.status||'本地')}</small>${transferBar('save',btn)}${api.session.undo10?btn('lib9undo','撤销上次导入','row link'):''}</div></div>`;
  else if(page==='add')html=addScreen(api.session,btn,esc,head,api.busy);
@@ -2401,6 +2401,7 @@ function bind(ui){
  if(['wall26','self26','other26'].includes(k)||k.startsWith('icon26'))return pick26(ui,k);
  if(k.startsWith('clear26')){const c=context();delete appearance26(c)[k.slice(7)];c.saveSettingsDebounced();render();return}
 
+ if(k==='shelf44'&&ui.page==='外观')return manageShelf44(ui);
  if(k==='css43'&&ui.page==='details')return customize43(ui);
  if(k==='jobs17'){
   const wrap=popup(ui,'API 后台','<div class="run17"></div><p style="font-size:12px">当前对话最近 40 次尝试（含未发出） · 刷新或切换对话清空。只记录状态，不保存请求正文。</p><div class="events17"></div>','完成',(_,q,close)=>close());
@@ -3097,59 +3098,234 @@ function bilingual43(m){
  const en=hit[1].trim(),zh=(hit[2]||hit[3]).trim();
  if(/[a-zA-Z]/.test(en)&&!/\p{Script=Han}/u.test(en)&&/\p{Script=Han}/u.test(zh))return {en,zh}
 }
-const sample43='.char .bubble {\n  background: #fff4fa;\n  color: #733c58;\n  border-radius: 6px 18px 18px;\n}\n.mine .bubble {\n  background: linear-gradient(120deg, #976bda, #6475d9);\n  color: white;\n  border-radius: 18px 6px 18px 18px;\n}';
-function parseCss43(raw){
- if(typeof raw!=='string'||raw.length>8000)throw Error('CSS 最多 8000 字');
- const text=raw.replace(/\/\*[\s\S]*?\*\//g,'').trim(),styles={mine:[],char:[]};
- if(!text)return styles;
- const selectors={'.bubble':['char','mine'],'.char .bubble':['char'],'.mine .bubble':['mine']};
- const allowed=/^(?:background(?:-color|-image|-size|-position|-repeat)?|color|border(?:-(?:top|bottom|left|right))?(?:-(?:left|right))?(?:-(?:style|width|radius|color))?|box-shadow|text-shadow|font-size|font-weight|font-style|letter-spacing|line-height|text-align|padding(?:-top|-bottom|-left|-right)?|max-width)$/;
- const re=/([^{}]+)\{([^{}]*)\}/gy;let end=0,match;
- while((match=re.exec(text))){
-  const sides=new Set();
-  for(const sel of match[1].split(',')){
-   const key=sel.trim().replace(/\s+/g,' ');
-   if(!Object.hasOwn(selectors,key))throw Error('选择器请用 .char .bubble、.mine .bubble 或 .bubble');
-   selectors[key].forEach(side=>sides.add(side))
-  }
-  for(const line of match[2].split(';').map(x=>x.trim()).filter(Boolean)){
-   const i=line.indexOf(':'),prop=line.slice(0,i).trim().toLowerCase(),value=line.slice(i+1).replace(/!important\s*$/i,'').trim();
-   if(i<1||!allowed.test(prop))throw Error('暂不支持此属性：'+prop.slice(0,35));
-   if(!value||/[\\@{}]|(?:url|image|image-set|cross-fade|element|paint|attr|var|src)\s*\(/i.test(value)||!CSS.supports(prop,value))throw Error('请检查 '+prop+' 的值，不支持外部资源');
-   for(const side of sides)styles[side].push([prop,value])
-  }
-  end=re.lastIndex
- }
- if(end!==text.length)throw Error('请检查括号和选择器');
- return styles
+const sample43=`.bubble {
+  padding: 12px 17px;
+  border: 2px solid #fff;
+  line-height: 1.6;
+  transition: background .3s, border-radius .3s;
 }
-function paintCss43(container,styles){
- for(const el of container.querySelectorAll('.text43')){
-  el.removeAttribute('style');
-  for(const [prop,value] of styles[el.closest('.mine')?'mine':'char'])el.style.setProperty(prop,value,'important')
+.char .bubble {
+  background: linear-gradient(140deg,#fff9fa,#ffdae8);
+  color: #864d67;
+  border-radius: 6px 22px 22px;
+  box-shadow: 0 3px #efabc3;
+}
+.mine .bubble {
+  background: linear-gradient(125deg,#8184d5,#6565b6);
+  color: white;
+  border-radius: 22px 6px 22px 22px;
+  box-shadow: 0 3px #535698;
+}
+.char .bubble::after {
+  content: "🎀";
+  position: absolute;
+  right: -9px;
+  top: -12px;
+  font-size: 22px;
+  transform-origin: top center;
+  animation: swing 2.5s ease-in-out infinite;
+}
+.mine .bubble::after {
+  content: "✦";
+  position: absolute;
+  left: -8px;
+  top: -9px;
+  color: #ffd465;
+  font-size: 22px;
+  animation: swing 1.8s ease-in-out infinite;
+}
+.bubble.translated {
+  background: linear-gradient(120deg,#fff3c9,#ffdee7);
+  border-radius: 18px;
+}
+.bubble.translated::after { content: "💌"; }
+.translation {
+  color: #ad527b;
+  border-top: 1px dashed #df96ac;
+  animation: appear .35s ease-out;
+}
+@keyframes swing {
+  0%,100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+@keyframes appear {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}`;
+let scope45=0;
+function parseCss43(raw){
+ if(typeof raw!=='string'||raw.length>20000)throw Error('CSS 最多 20000 字');
+ const text=raw.replace(/\/\*[\s\S]*?\*\//g,'').trim();
+ if(!text)return [];
+ const safe=text.replace(/url\(\s*(['"]?)\/user\/images\/Sealphone\/sp_[a-z0-9_]+\.png\1\s*\)/gi,'');
+ if(/[\\]|@(?:import|font-face|namespace)|\b(?:url|image|image-set|cross-fade|element|paint|attr|src)\s*\(/i.test(safe))throw Error('请用「上传贴图」插入本地图片，不支持外链或导入');
+ if(!text.endsWith('}')||text.split('{').length!==text.split('}').length)throw Error('请检查 CSS 大括号');
+ const sheet=new CSSStyleSheet();
+ sheet.replaceSync(text);
+ const names=new Set();
+ const rules=Array.from(sheet.cssRules);
+ for(const r of rules)if(r.type===7){
+  if(!/^[a-zA-Z_][\w-]*$/.test(r.name))throw Error('动画名请用英文、数字和短横线');
+  names.add(r.name)
  }
+ function declarations(style){
+  if(!style.length)throw Error('没有有效的 CSS 属性');
+  return Array.from(style).map(prop=>{
+   let value=style.getPropertyValue(prop);
+   if(/^(?:pointer-events|touch-action|user-select|-webkit-user-select|behavior|view-transition-name|anchor-name|position-anchor)$/.test(prop))return '';
+   if(prop==='position'&&!/^(relative|absolute|static)$/.test(value))throw Error('气泡定位支持 relative 或 absolute');
+   if(prop==='animation-name'||prop==='-webkit-animation-name')value=value.split(',').map(x=>names.has(x.trim())?'__SCOPE45__'+x.trim():'none').join(',');
+   return prop+':'+value+(style.getPropertyPriority(prop)?' !important':'')+';'
+  }).join('')
+ }
+ function compile(r){
+  if(r.type===7)return '@keyframes __SCOPE45__'+r.name+'{'+Array.from(r.cssRules,x=>x.keyText+'{'+declarations(x.style)+'}').join('')+'}';
+  if(r.type===4||r.type===12)return (r.type===4?'@media ':'@supports ')+r.conditionText+'{'+Array.from(r.cssRules,compile).join('')+'}';
+  if(r.type!==1||r.cssRules?.length)throw Error('请用独立的气泡规则、@keyframes、@media 或 @supports');
+  const selectors=r.selectorText.split(',').map(sel=>{
+   const key=sel.trim().replace(/\s+/g,' ');
+   if(!/^(?:\.(?:char|mine) )?\.bubble(?:\.translated|\.open|\.expanded|:hover|:active|:focus(?:-visible)?|\[aria-expanded="(?:true|false)"\])*(?: [.]((?:translation|zh43|original|quoted)))?(?:::{0,1}(?:before|after))?$/.test(key)&&!/^\.(translation|zh43|original|quoted)(?:::(?:before|after))?$/.test(key))throw Error('请用 .char .bubble、.mine .bubble、.bubble、.original 或 .translation');
+   return '.__SCOPE45__ '+(key.startsWith('.bubble')||/^\.(char|mine) /.test(key)?key.replace('.bubble','.bubble.text43'):'.bubble.text43 '+key)
+  });
+  return selectors.join(',')+'{'+declarations(r.style)+'}'
+ }
+ if(!rules.length)throw Error('请检查 CSS 选择器和属性');
+ return rules.map(compile)
+}
+function paintCss43(container,rules){
+ const scope=container.dataset.scope45||('spbubble'+(++scope45)+'_');
+ container.dataset.scope45=scope;container.classList.add(scope);
+ let style=container.querySelector('style[data-bubble45]');
+ if(!rules.length){style?.remove();return}
+ if(!style){style=document.createElement('style');style.dataset.bubble45='';container.append(style)}
+ style.textContent=rules.join('\n').replaceAll('__SCOPE45__',scope)
 }
 function dress43(log,raw){
  if(!log||!raw)return;
  try{paintCss43(log,parseCss43(raw))}catch{}
 }
+function sticker45(ui,box,input,preview){
+ const file=document.createElement('input'),session=ui.api.session;
+ file.type='file';file.accept='image/png,image/jpeg,image/webp';
+ const get=s=>box.querySelector(s),note=get('#uploadNote45'),btn=get('[data-do="sticker45"]');
+ file.onchange=async()=>{
+  const f=file.files[0];if(!f||!box.isConnected)return;
+  const side=get('#side45').value,corner=get('#corner45').value,size=Number(get('#size45').value),swing=get('#swing45').checked;
+  let img;
+  try{
+   btn.disabled=true;note.textContent='正在保存贴图…';
+   if(f.size>12582912||!['image/png','image/jpeg','image/webp'].includes(f.type))throw Error('请选择 12 MB 内的 PNG、JPG 或 WebP');
+   img=await createImageBitmap(f);
+   const canvas=document.createElement('canvas'),ratio=Math.min(1,512/Math.max(img.width,img.height));
+   canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   if(!box.isConnected||session!==ui.api.session)return;
+   const {saveBase64AsFile}=await import('/scripts/utils.js');
+   const path=await saveBase64AsFile(canvas.toDataURL('image/png').split(',')[1],'Sealphone','sp_deco_'+Date.now(),'png');
+   if(!photo32(path))throw Error('贴图保存失败');
+   if(!box.isConnected||session!==ui.api.session)return;
+   const x=corner.includes('l')?'left':'right',y=corner.startsWith('t')?'top':'bottom',id=side+corner,tag='/* seal-'+id+' */',end='/* end-'+id+' */';
+   const source=input.value,start=source.indexOf(tag),stop=source.indexOf(end,start);
+   const base=start>=0&&stop>start?source.slice(0,start)+source.slice(stop+end.length):source;
+   const part=side==='open'?'.char .bubble.translated':'.'+side+' .bubble';
+   const code=tag+'\n'+part+'::'+(x==='left'?'before':'after')+' {\n  content: "";\n  position: absolute;\n  '+x+': -'+Math.round(size*.32)+'px;\n  '+y+': -'+Math.round(size*.42)+'px;\n  width: '+size+'px;\n  height: '+size+'px;\n  background: url("'+path+'") center / contain no-repeat;\n  transform-origin: top center;\n  animation: '+(swing?'pendant'+id+' 2.6s ease-in-out infinite':'none')+';\n}\n'+(swing?'@keyframes pendant'+id+' {\n  0%,100% { transform: rotate(-10deg); }\n  50% { transform: rotate(10deg); }\n}\n':'')+end;
+   const next=(base.trim()+'\n'+code).trim();
+   if(next.length>20000)throw Error('CSS 超出 20000 字，请先缩短');
+   input.value=next;input.dispatchEvent(new Event('input'));
+   if(side==='open'&&!get('.preview43 .translated'))get('.preview43 .char button').click();
+   note.textContent=preview()?'贴图已插入，可直接修改 CSS 调整大小与位置。':'已插入贴图，请检查 CSS'
+  }catch(e){note.textContent='上传未完成 · '+e.message}
+  finally{img?.close();btn.disabled=false}
+ };
+ openPicker(file,ui.root)
+}
+
+function bubbleShelf44(c){
+ const list=c.extensionSettings.sealBubbles44;
+ return Array.isArray(list)?list.filter(x=>typeof x?.name==='string'&&typeof x.css==='string'):[]
+}
+function commitShelf44(c,list){
+ c.extensionSettings.sealBubbles44=list;
+ c.saveSettingsDebounced()
+}
+function manageShelf44(ui){
+ const c=ui.context(),list=bubbleShelf44(c);
+ const html=list.map((x,i)=>'<section class="item44"><div><b>'+ui.esc(x.name)+'</b><button data-do="drop44-'+i+'">删除</button></div><div class="preview43"><div class="msg char"><span class="bubble text43">晚上好</span></div><div class="msg mine"><span class="bubble text43">好久不见</span></div></div></section>').join('');
+ const box=popup(ui,'气泡预设','<div class="film32"><small>全角色共用。删除后，已应用的聊天仍保留原样。</small>'+(html||'<p>还没有预设。进入 QQ 单聊右上角的「气泡外观」，给喜欢的样式起名并存入预设。</p>')+'</div>','完成',(k,q,close)=>{
+  if(k==='ok')return close();
+  if(!/^drop44-\d+$/.test(k))return;
+  const x=list[Number(k.slice(7))];if(!x)return;
+  const btn=q('[data-do="'+k+'"]');
+  if(btn.textContent!=='确认删除'){
+   for(const b of box.querySelectorAll('.item44 button'))b.textContent='删除';
+   btn.textContent='确认删除';return
+  }
+  const current=bubbleShelf44(c);
+  commitShelf44(c,current.filter(y=>y.name!==x.name||y.css!==x.css));
+  close();ui.render();manageShelf44(ui)
+ });
+ box.querySelectorAll('.item44 .preview43').forEach((el,i)=>dress43(el,list[i].css))
+}
 function customize43(ui){
  const f=ui.api.session.state.person;
  if(!f)return;
- const box=popup(ui,'气泡外观','<div class="film32"><div class="preview43"><div class="msg char"><button class="bubble text43">今晚一起听歌吗？</button></div><div class="msg mine"><button class="bubble text43">好呀，你来选歌。</button></div></div><label>自定义 CSS · 仅当前好友<textarea id="css43" rows="9" maxlength="8000" spellcheck="false" placeholder=".char .bubble { color: #785276; }">'+ui.esc(f.css43||'')+'</textarea></label><small>.char .bubble 对方　.mine .bubble 我<br>.bubble 双方。可修改背景、文字、圆角、边框、阴影和内边距。仅用于文字气泡。</small><div class="pair32"><button class="act32" data-do="example43">载入示例</button><button class="act32" data-do="clear43">恢复默认</button></div><small class="err32" role="status"></small></div>','保存',(k,q,close)=>{
-  if(k==='example43'||k==='clear43'){input.value=k==='example43'?sample43:'';preview();return}
+ const c=ui.context();
+ let list=bubbleShelf44(c),pending=null;
+ const box=popup(ui,'气泡外观','<div class="film32"><div class="preview43"><div class="msg char"><button data-do="toggle45" class="bubble text43" aria-expanded="false"><span class="original">Listen together?</span><span class="zh43 translation" hidden>今晚一起听歌吗？</span></button></div><div class="msg mine"><button class="bubble text43"><span class="original">好呀，你来选歌。</span></button></div></div><small class="tip45">点英文气泡预览翻译效果</small>'+
+  '<section class="library44"><b>我的气泡</b><div class="choices44"></div><div class="save44"><input id="name44" maxlength="48" aria-label="预设名称" placeholder="给这套气泡起个名字"><button class="act32" data-do="store44">存入预设</button></div><small role="status" id="note44"></small></section>'+
+  '<details class="profiles39 tools45"><summary>贴图与挂件</summary><div class="pair32"><label>挂在<select id="side45"><option value="char">对方</option><option value="mine">自己</option><option value="open">译文展开时</option></select></label><label>位置<select id="corner45"><option value="tr">右上</option><option value="tl">左上</option><option value="br">右下</option><option value="bl">左下</option></select></label><label>尺寸<select id="size45"><option>24</option><option selected>32</option><option>40</option><option>48</option></select></label><label class="swing45"><input type="checkbox" id="swing45" checked>摇摆</label></div><button class="act32 blue32" data-do="sticker45">上传贴图</button><small id="uploadNote45">PNG / WebP / JPG · 保存至本机酒馆。左右各一个挂件，同侧共用一个伪元素。</small></details>'+
+  '<label>自定义 CSS · 仅当前好友<textarea id="css43" rows="10" maxlength="20000" spellcheck="false" placeholder=".char .bubble { color: #785276; }">'+ui.esc(f.css43||'')+'</textarea></label><small>.char .bubble 对方　.mine .bubble 我<br>.bubble 双方。.original 原文　.translation 译文<br>.bubble.translated 展开状态。支持 ::before、::after、@keyframes 和媒体查询。仅限文字气泡与本地贴图。</small><div class="pair32"><button class="act32" data-do="example43">载入示例</button><button class="act32" data-do="clear43">恢复默认</button></div><small class="err32" role="status"></small></div>','应用',(k,q,close)=>{
+  if(k==='toggle45'){flip45(q('.preview43 .char button'));return}
+  if(k==='sticker45')return sticker45(ui,box,input,preview);
+  if(/^load44-\d+$/.test(k)){
+   const item=list[Number(k.slice(7))];if(!item)return;
+   input.value=item.css;name.value=item.name;reset();preview();return
+  }
+  if(k==='store44'){
+   const label=name.value.trim(),css=input.value.trim();
+   if(!label){note.textContent='请先填写预设名称';name.focus();return}
+   if(!preview()){note.textContent=err.textContent;return}
+   const styles=parseCss43(css);
+   if(!styles.length){note.textContent='请先填写 CSS 或载入示例';return}
+   const current=bubbleShelf44(c),old=current.find(x=>x.name===label);
+   if(old&&old.css!==css&&pending!==old){
+    pending=old;store.textContent='确认覆盖';note.textContent='已有同名预设。再次点击覆盖，或换个名字另存。';return
+   }
+   list=[{name:label,css},...current.filter(x=>x.name!==label)];
+   commitShelf44(c,list);name.value=label;reset();chips();note.textContent='已存入共用预设。点右上角「应用」用于当前好友。';return
+  }
+  if(k==='example43'||k==='clear43'){input.value=k==='example43'?sample43:'';name.value='';reset();preview();return}
   if(k!=='ok'||!preview()||ui.api.session.state.person!==f)return;
   if(input.value.trim())f.css43=input.value.trim();else delete f.css43;
   close();ui.api.save();ui.render()
  });
- const input=box.querySelector('#css43'),err=box.querySelector('.err32');
+ const get=sel=>box.querySelector(sel),input=get('#css43'),err=get('.err32'),name=get('#name44'),note=get('#note44'),store=get('[data-do="store44"]');
+ function reset(){
+  pending=null;store.textContent='存入预设';note.textContent='跨好友、跨卡共用。在「外观」里管理和删除。'
+ }
+ function highlight(){
+  for(const b of box.querySelectorAll('.choices44 button')){
+   const x=list[Number(b.dataset.do.slice(7))];
+   b.setAttribute('aria-pressed',String(x.css===input.value.trim()&&x.name===name.value.trim()))
+  }
+ }
+ function chips(){
+  get('.choices44').innerHTML=list.map((x,i)=>'<button data-do="load44-'+i+'">'+ui.esc(x.name)+'</button>').join('');
+  highlight()
+ }
  function preview(){
-  try{paintCss43(box.querySelector('.preview43'),parseCss43(input.value));err.textContent='';return true}
+  highlight();
+  try{paintCss43(get('.preview43'),parseCss43(input.value));err.textContent='';return true}
   catch(e){err.textContent=e.message;return false}
  }
- input.oninput=preview;preview()
+ name.value=list.find(x=>x.css===input.value.trim())?.name||'';
+ name.oninput=()=>{reset();highlight()};input.oninput=()=>{reset();preview()};
+ reset();chips();preview()
 }
-
+function flip45(el){
+ const tr=el.querySelector('.zh43');
+ tr.hidden=!tr.hidden;el.setAttribute('aria-expanded',String(!tr.hidden));
+ for(const k of ['translated','open','expanded'])el.classList.toggle(k,!tr.hidden)
+}
 function bubble(m,i,log,btn,esc,mode='off',versions){
  const key='msg'+i;
  if(m.recalled||m.receipt)return btn(key,esc(m.text),'noticeMsg');
@@ -3173,8 +3349,9 @@ function bubble(m,i,log,btn,esc,mode='off',versions){
   if(pair){
    const open=revealed43.has(m);
    attr='aria-expanded="'+open+'" title="点按切换译文，长按管理消息"';
-   body=esc(pair.en)+'<span class="zh43"'+(open?'':' hidden')+'>'+esc(pair.zh)+'</span>'
-  }
+   if(open)type+=' translated open expanded';
+   body='<span class="original">'+esc(pair.en)+'</span><span class="zh43 translation"'+(open?'':' hidden')+'>'+esc(pair.zh)+'</span>'
+  }else body='<span class="original">'+body+'</span>'
  }
  const tile=btn(key,quote+body,'bubble'+type,attr);
  const rows=photo32(m.art32)&&versions?.(m.art32);
@@ -3467,7 +3644,7 @@ function chatTools(ui,guard){
   const el=find(e.target),m=model(el);if(!m||blocked===el)return true;
   if(el.querySelector('.zh43')){
    const tr=el.querySelector('.zh43'),log=$('#log'),bottom=log.scrollHeight-log.scrollTop-log.clientHeight<32;
-   tr.hidden=!tr.hidden;el.setAttribute('aria-expanded',String(!tr.hidden));
+   flip45(el);
    if(tr.hidden)revealed43.delete(m);else revealed43.add(m);
    if(bottom)log.scrollTop=log.scrollHeight
   }
@@ -3637,6 +3814,7 @@ nav button{font-size:11px;display:grid;justify-items:center;gap:2px}
 .msg{display:flex;gap:9px;margin:14px 0;align-items:flex-start}
 .mine{flex-direction:row-reverse}
 .msg .face{width:36px;height:36px;font-size:14px}
+.text43{position:relative;overflow:visible;isolation:isolate}.text43::before,.text43::after,.text43 *::before,.text43 *::after{pointer-events:none!important}.text43 .zh43[hidden]{display:none!important}.film32 .preview43{padding:16px 20px;max-height:235px}.film32 .preview43 .mine{justify-content:flex-start}.film32 small.tip45{margin:-6px 0 0;text-align:center}.tools45 .blue32{margin:12px 0 0;width:100%}#phone .tools45 .swing45{display:flex;align-items:center;justify-content:center;gap:8px}#phone .tools45 #swing45{width:18px;height:18px;appearance:auto;padding:0;accent-color:#6d61d9}.library44{display:grid;grid-template-columns:100%;gap:9px;font-size:14px}.choices44{display:flex;flex-wrap:wrap;gap:6px;max-height:108px;overflow:auto}.choices44:empty{display:none}.choices44 button{max-width:100%;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);border-radius:16px;padding:8px 12px;font-size:13px}.choices44 button[aria-pressed=true],.save44 .act32{color:white;background:#6d61d9}.save44{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.item44{background:var(--paper);padding:12px;border-radius:18px}.item44>div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:10px}.item44 b{overflow-wrap:anywhere}.item44 button{flex:none;color:#e45062;font-size:14px;min-height:34px;padding:0 8px}
 .zh43:not([hidden]){display:block;border-top:1px solid #9995;padding-top:7px;margin-top:7px;font-size:.94em;opacity:.9}.zh43[hidden]{display:none!important}.preview43{background:var(--bg);border-radius:16px;box-shadow:inset 0 0 0 1px #9993;padding:10px;overflow:auto;max-height:190px}.preview43 .msg{margin:6px 0}.preview43 .mine{justify-content:flex-end}#phone .film32 #css43{font:13px/1.5 Consolas,monospace!important;tab-size:2;min-height:142px}
 .bubble{max-width:75%;border-radius:5px 18px 18px 18px;text-align:left;background:var(--paper);font-size:var(--size,16px);padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .mine .bubble{color:white;background:linear-gradient(130deg,#29b5ff,#067cf9);border-radius:18px 5px 18px 18px}
