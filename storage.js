@@ -136,5 +136,13 @@ export function vault35({headers,unpack,pack,receive,notify}){
  window.addEventListener('online',pull);window.addEventListener('focus',pull);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
  window.addEventListener('beforeunload',e=>{if(current?.dirty){e.preventDefault();e.returnValue=''}});
- return {enter,save,pull,get loading(){return !!current?.loading},get status(){return current?.error?'同步失败 · 请勿刷新':current?.dirty?'正在保存':current?.loading?'读取中':'已就绪'}}
+ // Destructive actions must not rely on stale metadata or a deferred merge.
+ async function verified(id){
+  const a=current;
+  if(!a||a.id!==id||a.loading||a.error||a.dirty)return null;
+  const head=await read(a);
+  if(current!==a||a.dirty||a.error||!head||head.rev!==a.rev||!same(head.data,a.local))return null;
+  return head.data
+ }
+ return {enter,save,pull,verified,get loading(){return !!current?.loading},get status(){return current?.error?'同步失败 · 请勿刷新':current?.dirty?'正在保存':current?.loading?'读取中':'已就绪'}}
 }

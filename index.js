@@ -319,10 +319,56 @@ function studio32(ui){
   if(e.target.id==='styleNeg32'&&$('#negative32'))$('#negative32').value=e.target.value.trim()||cfg(api.session.state).negative
  });
  function album(head,btn){
-  const s=api.session.state,list=(s.album32||[]).filter(x=>photo32(x.src));
+  const a=api.session,s=a.state,all=(s.album32||[]).filter(x=>photo32(x.src));
+  const hidden=all.filter(x=>x.hidden37),trash=a.trash37=!!(a.trash37&&hidden.length);
+  const list=trash?hidden:all.filter(x=>!x.hidden37);
   library(s);
-  const count=api.session.show32||30;
-  return head('home','相册',btn('nai32','设置','link'))+'<div class="scroll album32"><div class="hero32"><small>NOVELAI　/　'+list.length+' 张</small><h1>我的照片</h1>'+btn('new32','＋  创作照片','act32')+'</div><small>'+(jobs?'正在处理 '+jobs+' 张…':mode32(s)==='off'?'配图已关闭 · 右上角设置开启':'当前线路 · 点开照片可编辑提示词或保存原图')+'</small><div class="tiles32">'+list.slice(0,count).map(x=>btn('art32:'+x.src,'<img loading="lazy" src="'+x.src+'" alt="查看照片">')).join('')+'</div>'+(!list.length?'<p class="center muted">生成的照片会自动放在这里</p>':list.length>count?btn('next32','显示更多','row link'):'')+'</div>'
+  const count=12,page=a.page37=Math.min(a.page37||0,Math.max(0,Math.ceil(list.length/count)-1));
+  const nav=(page?btn('prev32','‹ 上一页','link'):'')+(list.length>count?'<span> '+(page+1)+' / '+Math.ceil(list.length/count)+' </span>':'')+((page+1)*count<list.length?btn('next32','下一页 ›','link'):'');
+  return head('home','相册',btn('nai32','设置','link'))+'<div class="scroll album32"><div class="hero32"><small>NOVELAI　/　'+list.length+' 张</small><h1>'+(trash?'已移除':'我的照片')+'</h1>'+(trash?btn('trash37','返回相册','act32'):btn('new32','＋  创作照片','act32'))+'</div><small>'+(trash?'原图仍占用空间，点开可恢复或永久删除。':jobs?'正在处理 '+jobs+' 张…':mode32(s)==='off'?'配图已关闭 · 右上角设置开启':'当前线路 · 点开照片可编辑提示词或保存原图')+'</small>'+(!trash&&hidden.length?btn('trash37','已移除 · '+hidden.length+'　›','row link'):'')+'<div class="tiles32">'+list.slice(page*count,(page+1)*count).map(x=>btn('art32:'+x.src,'<img loading="lazy" src="'+x.src+'" alt="查看照片">')).join('')+'</div>'+(!list.length?'<p class="center muted">生成的照片会自动放在这里</p>':'<div class="center">'+nav+'</div>')+'</div>'
+ }
+ function shared37(state,src){
+  return [state,...(state?.people||[]),...(state?.removed||[])].some(f=>
+   f?.posts?.some(x=>x?.art32===src)||f?.log?.some(x=>x?.art32===src))
+ }
+ function used37(a,src,meta){
+  const other=meta?.[a.solo?'pearlPhone1':'sealIndependent9'];
+  return shared37(a.state,src)||shared37(other,src)||other?.album32?.some(x=>x.src===src)
+ }
+ let removing37=false;
+ function remove37(a,pic){
+  const src=photo32(pic.src),s=a.state;
+  if(!src||!s.album32.includes(pic)||removing37)return;
+  const used=used37(a,src,context().chatMetadata);
+  const info=used?'聊天、说说或另一条线路仍在使用这张照片。原图受保护。':'移出相册后可以恢复。永久删除将清除酒馆中的原图，无法撤销。其他对话或导入的存档若共用此图，也会失去它。';
+  popup(ui,pic.hidden37?'管理照片':'删除照片',wrap('<p>'+info+'</p>'+button('detach',pic.hidden37?'恢复到相册':'从相册移除')+(used?'':button('purge','永久删除原图','red7'))),'',async(k,q,close)=>{
+   if(removing37||!['detach','purge'].includes(k)||!s.album32.includes(pic)||!active(a))return;
+   if(k==='purge'&&used)return;
+   removing37=true;
+   try{
+    if(k==='purge'){
+     const control=q('[data-do="purge"]');
+     if(!control.dataset.confirm){control.dataset.confirm='1';control.textContent='确认永久删除';return}
+     control.disabled=true;control.textContent='正在检查…';
+     await api.save();
+     const data=await api.store?.verified?.(a.id);
+     if(!control.isConnected||!active(a))return;
+     const line=data?.[a.solo?'sealIndependent9':'pearlPhone1'];
+     if(!line?.album32?.some(x=>x.src===src)||used37(a,src,data)||shared37(line,src)){
+      close();notify('存档有变化或照片仍在使用，请同步后重试');return
+     }
+     control.textContent='正在删除…';
+     const res=await fetch('/api/images/delete',{method:'POST',headers:context().getRequestHeaders(),body:JSON.stringify({path:src}),signal:AbortSignal.timeout(15000)});
+     if(!res.ok&&!(res.status===404&&(await res.text()).trim()==='File not found'))throw Error();
+     if(!active(a)){notify('原图已删除，请回原对话移除相册记录');return}
+    }
+    if(k==='detach')pic.hidden37=!pic.hidden37;
+    else s.album32=s.album32.filter(x=>x.src!==src);
+    close();repaint();await api.save();
+    if(api.store?.status==='已就绪')notify(k==='purge'?'已永久删除原图':pic.hidden37?'已从相册移除':'已恢复到相册')
+   }catch{close();notify('删除未完成，请检查酒馆连接后重试')}
+   finally{removing37=false}
+  })
  }
  function editor(m,src='',menu){
   const a=api.session,s=a.state,v=cfg(s),pic=(s.album32||[]).find(x=>x.src===src&&photo32(src));
@@ -330,11 +376,12 @@ function studio32(ui){
   if(m&&pending.has(m))return notify('照片正在生成，稍后再看');
   const image=x=>'<a href="'+x.src+'" download="'+x.src.split('/').pop()+'"><img class="view32" src="'+x.src+'" alt="照片"><span>保存原图 ↓</span></a><small>'+E(x.model)+' · '+E(x.size)+' · '+E(x.steps)+' 步 · '+E(x.scale)+' CFG · Seed '+E(x.seed)+'</small>';
   const can=v.mode!=='off';
-  const box=popup(ui,pic?'照片':'创作照片',wrap((pic?image(pic):'')+(menu?button('menu','消息操作'):'')+
+  const box=popup(ui,pic?'照片':'创作照片',wrap((pic?image(pic):'')+(pic&&ui.page==='相册'?button('remove37',pic.hidden37?'恢复或删除':'删除照片','red7'):'')+(menu?button('menu','消息操作'):'')+
    field('desc32','画面描述',desc,2)+(can?button('write','AI 写提示词'):'')+
    field('prompt32','正面提示词',pic?.prompt,4)+styles(v,pic?.artist??v.artist)+field('negative32','负面提示词',pic?.negative??(v.styleNeg||v.negative),2)+
    (can?'<small>使用当前设置 '+E(v.model)+' · '+E(v.size)+(v.vibe?' · Vibe 已启用':'')+'。画师标签会加在正面提示词前。每次生成可能消耗 Anlas，旧图保留在相册。</small>'+button('draw',pic?'重新生成':'生成照片','blue32'):button('setup','设置 NovelAI'))),'完成',async(k,q,close)=>{
     if(k==='ok')return close();
+    if(k==='remove37'&&pic&&!box.busy32){close();return remove37(a,pic)}
     if(k==='menu'){close();return menu()}
     if(k==='setup'){close();return setup()}
     if(handleStyle(k,q,v,s))return;
@@ -428,7 +475,12 @@ function studio32(ui){
  return {album,editor,action(k){
   if(k==='nai32'){if(!api.session.id)return notify('请先打开单人对话');setup().catch(()=>notify('设置打开失败'));return true}
   if(k==='new32'){editor();return true}
-  if(k==='next32'){api.session.show32=(api.session.show32||30)+30;render();return true}
+  if(k==='trash37'||k==='prev32'||k==='next32'){
+   const a=api.session;
+   if(k==='trash37'){a.trash37=!a.trash37;a.page37=0}
+   else a.page37=Math.max(0,(a.page37||0)+(k==='prev32'?-1:1));
+   render();return true
+  }
   if(k.startsWith('art32:')){const src=photo32(k.slice(6)),s=api.session.state;
    const m=[s,...s.people].flatMap(x=>[...(x.posts||[]),...(x===s?[]:x.log)]).find(x=>x.art32===src);
    if(src)editor(m,src);return true}
@@ -1836,7 +1888,7 @@ function end26(ui){
 }
 
 async function mount(css){
- const {vault35}=await import('./storage.js');
+ const {vault35}=await import('./storage.js?v=212');
  const context=()=>lineContext9(SillyTavern.getContext()),{apps,icon}=artwork();
  const host=document.createElement('div'),root=host.attachShadow({mode:'open'});document.documentElement.append(host);
  root.innerHTML=`<style>${css}</style><button id="orb" aria-label="海豹机 · sealphone" data-go="open">${icon('phone')}</button><div id="phone" hidden><div id="status"><span></span><button class="island" data-go="close" aria-label="收起手机"></button><svg viewBox="0 0 72 18" fill="currentColor"><path d="M0 14V10h3v4zm5 0V8h3v6zm5 0V5h3v9zm5 0V2h3v12zM22 6q10-9 20 0l-2 2q-8-7-16 0zm4 4q6-6 12 0l-2 2q-4-4-8 0zm4 3q2-2 4 0l-2 3z"/><rect x="47" y="3" width="21" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="49" y="5" width="16" height="8" rx="1.5"/><rect x="70" y="7" width="2" height="4"/></svg></div><main></main><button class="hide11" data-go="close" aria-label="关闭海豹机">⌄</button><button id="bar" aria-label="回到桌面，聊天中上滑请求回复"><i></i></button><aside></aside></div>`;
