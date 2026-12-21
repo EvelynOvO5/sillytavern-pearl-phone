@@ -908,6 +908,45 @@ function cleanDisclaimer56(text,note){
  }
  return clean(text)
 }
+// Only report categories and local source locations, never raw prompts, URLs or response text.
+function reason59(e,phase){
+ const msg=String(e?.message||e?.error?.message||e?.error||e||'');
+ const code=String(e?.status||e?.response?.status||e?.error?.code||e?.code||'').match(/^[45]\d\d$/)?.[0]||msg.match(/\b([45]\d\d)\b/)?.[1];
+ if(code)return 'HTTP '+code+' '+({400:'请求参数或上下文异常',401:'检查密钥',403:'无权限',404:'检查地址和模型',413:'请求过大',429:'限流或额度不足',502:'上游网关异常',503:'服务暂不可用',504:'上游超时'}[code]||'接口错误');
+ if(/独立 API/.test(msg))return '请重新连接独立 API';
+ if(/识图/.test(msg))return '请检查识图接口';
+ if(/无可见消息/.test(msg))return '已返回，但未提取到可显示的消息';
+ if(/空响应|没有收到文字|No message generated|empty response/i.test(msg))return '模型返回空内容';
+ if(/context.length|context.window|too many tokens|maximum context|token limit|上下文过长/i.test(msg))return '输入超出上下文限制';
+ if(/quota|insufficient balance|余额不足|额度不足/i.test(msg))return '额度或余额不足';
+ if(/rate.limit|too many requests/i.test(msg))return '请求过于频繁';
+ if(/model.not.found|unknown model|no available channel|无可用渠道/i.test(msg))return '模型不可用或没有可用渠道';
+ if(/moderation|content.filter|safety.block/i.test(msg))return '服务端拦截了内容';
+ if(/超时|timed? ?out|timeout/i.test(msg))return '请求超时';
+ if(/正在生成/.test(msg))return '其他请求正在生成';
+ if(/保存失败|存档冲突|线路已变化|上下文变化/.test(msg))return '本地保存失败或对话已变化';
+ if(/fetch|network|load failed|跨域|server unreachable/i.test(msg))return '网络连接失败或跨域受限';
+ if(/format|格式|JSON|可用消息/.test(msg))return '已返回，格式错误';
+ const name=['ReferenceError','TypeError','RangeError','SyntaxError','DataCloneError','AbortError','QuotaExceededError'].includes(e?.name)?e.name:'';
+ const line=String(e?.stack||'').match(/(?:pearl-phone|sealphone)\/index\.js(?:\?[^:\n]*)?:(\d+):\d+/i)?.[1];
+ return (phase||'未分类错误')+(name?' · '+name:'')+(line?' · L'+line:'')+(!name&&!line?' · 未提供可识别的错误码':'')
+}
+// Horae 1.15.1 consumes this one-request marker during CHAT_COMPLETION_PROMPT_READY.
+// Never change global settings or send internal markers to a custom endpoint.
+function tavernPrompt59(c,sys){
+ const h=typeof window!=='undefined'&&window.Horae;
+ return c.mainApi==='openai'&&h?.version==='1.15.1'&&h.isEnabled?.()&&c.eventTypes?.CHAT_COMPLETION_PROMPT_READY
+  ?sys+'\n[HORAE_INTERNAL:NO_CONTEXT_INJECTION:sealphone]':sys
+}
+function unwrap59(value){
+ const text=String(value??'').trim();
+ const fenced=/^\x60{3}(?:text|plaintext|xml|markdown|md)?[ \t]*\r?\n([\s\S]*?)\n\x60{3}$/i.exec(text);
+ const plain=(fenced?.[1]??text).trim();
+ const body=plain.replace(/<(horae|[\w-]*status|think(?:ing)?|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi,'').trim();
+ return body.replace(/<\/?(?:message|reply|content|dialogue|chat|消息|回复)\s*>/gi,'\n').trim()
+}
+
+
 function engine(context,transport,notify,update,makeStore,canSync=()=>true){
  let auto32=()=>{},speaker54;
  const slot='pearlPhone1';let current,task,secret='',endpoint='',queue=Promise.resolve(),pendingSave=null;
@@ -976,9 +1015,11 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
   const done=trace(kind,new AbortController());
   done('未发出 · '+reason);return done.status()
  }
+ const phases59=new WeakMap();
  function trace(kind,controller){
   const list=current.events17??=[],time=Date.now();
   const row={kind,time,source:kind.startsWith('ElevenLabs')?'ElevenLabs':kind==='相册 · NovelAI'?'NovelAI':current.state.mode==='custom'?'独立':'酒馆',status:'请求中'};
+  phases59.set(controller.signal,row);
   list.unshift(row);list.length=Math.min(40,list.length);
   function finish(status){
    if(row.status!=='请求中')return;
@@ -986,9 +1027,8 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
   }
   controller.signal.addEventListener('abort',()=>finish(controller.signal.reason==='timeout'?'超时 · 未收到结果':'已取消'),{once:true});
   finish.fail=e=>{
-   const msg=String(e?.message||''),code=msg.match(/\b([45]\d\d)\b/)?.[1];
-   const reason=code?'HTTP '+code+' '+({401:'检查密钥',403:'无权限',429:'限流或额度不足',404:'检查地址和模型'}[code]||'接口错误'):
-    /独立 API/.test(msg)?'请重新连接独立 API':/识图/.test(msg)?'请检查识图接口':/format|格式|JSON|可用消息/.test(msg)?'已返回，格式错误':/空响应|没有收到文字|No message generated/i.test(msg)?'模型返回空内容':/超时/.test(msg)?'请求超时':/正在生成/.test(msg)?'其他请求正在生成':e instanceof TypeError?'检查网络、地址或跨域':'请检查接口与模型';
+   const reason=reason59(e,row.phase);
+   if(row.phase&& !reason.startsWith(row.phase))row.stage=[row.stage,row.phase].filter(Boolean).join(' · ');
    finish('失败 · '+reason)
   };
   finish.stage=value=>{row.stage=value};
@@ -1086,7 +1126,10 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
   }
   const boundary=socialSettings(c).boundary58??defaults.boundary58;
   if(phone&&boundary)systemPrompt+='\n【手机输出范围】'+boundary;
+  const event=phases59.get(signal);
+  if(event)event.phase=s.mode==='custom'?'独立接口请求':'酒馆生成请求';
   const reply=await transport53(s,c,systemPrompt,prompt,recent,signal);
+  if(event)event.phase='处理返回内容';
   const disclaimer=systemPrompt.match(/<seal_disclaimer>([\s\S]*?)<\/seal_disclaimer>/)?.[1];
   const raw=typeof reply==='string'&&disclaimer?cleanDisclaimer56(reply,disclaimer):reply;
   if(typeof raw!=='string')return raw;
@@ -1116,6 +1159,7 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
  async function transport53(s,c,systemPrompt,prompt,recent,signal){
 
   const custom=s.mode==='custom';
+  if(!custom)systemPrompt=tavernPrompt59(c,systemPrompt);
   const messages=vision8(systemPrompt,prompt,recent,s.vision);
   if(custom){
    if(!endpoint||!s.model||s.server!==endpoint)throw Error('请先在设置里连接独立 API');
@@ -1240,7 +1284,7 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
    const raw=await Promise.race([ask8(s,c,system+'\n'+priority26(c,s,call.audio54?'audio54':'video'),prompt,[],controller.signal),aborted]);
    if(!valid()||controller.signal.aborted)return done('已结束');
    const parts=splitReply(raw).text.split(/\n+/).map(v=>v.trim()).filter(Boolean).slice(0,8);
-   if(!parts.length)throw Error('空响应');
+   if(!parts.length)throw Error(typeof raw==='string'&&raw.trim()?'无可见消息':'空响应');
    const batch=parts.map(line=>({text:line.replace(/^【(?:旁白|对白)】\s*/,''),video26:true,...(call.audio54?{audio54:true}:{}),speech54:speechText54(line,!call.audio54),...markTime(c)})).filter(m=>m.text);if(!batch.length)throw Error('空响应');
    const at=old.length?f.log.indexOf(old[0]):f.log.length;
    if(at<0||!old.every((m,i)=>f.log[at+i]===m))throw Error('上下文变化');
@@ -1272,7 +1316,7 @@ function engine(context,transport,notify,update,makeStore,canSync=()=>true){
  const target=s.person,snapshot=target.log.slice(),tail=snapshot.at(-1),controller=new AbortController();
  replies24.set(target,controller);controller.length25=snapshot.length;
  const timeout=setTimeout(()=>{if(replies24.get(target)===controller){controller.abort('timeout');replies24.delete(target);if(current===session)update('qq',target)}},90000);
- const done=trace('QQ 私聊 · '+target.name,controller);update('qq',target);
+ const done=trace('QQ 私聊 · '+target.name,controller);phases59.get(controller.signal).phase='准备私聊内容';update('qq',target);
  try{const c=context(),live=c.characters[c.characterId]||card;
  const story=plotLines(c,s,target),track=listening13(target),record=radioLive.get(target)?.song;
  const recent=snapshot.slice(Math.max(0,end-40),end);
@@ -1286,10 +1330,10 @@ ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'�
  let result=await ask8(s,c,[round.sys,avatarRule,offer32(s,c),priority26(c,s,'chat')].join('\n'),round.prompt,recent,controller.signal);
 
  if(controller.signal.aborted||session!==current||identify(context())!==id||!s.people.includes(target)||target.log[snapshot.length-1]!==tail||target.log.length<snapshot.length)return done('已返回 · 上下文已变化');
- const {text:body,meta}=splitReply(round.read(result));const like=track&&record&&/\[收藏\]\s*$/.test(body);const parts=(like?body.replace(/\[收藏\]\s*$/,''):body).split(/\n+/).map(v=>v.trim()).filter(Boolean).slice(0,6);if(!parts.length)throw Error('没有收到文字，原消息已保留');const f=target;if(updateProfile(f,meta,c).posted){s.socialDot=true;queue26(f.posts[0])}const batch=incoming(parts,s,f,c);if(!batch.length)throw Error('没有可用消息');
+ const {text:body,meta}=splitReply(round.read(result));const like=track&&record&&/\[收藏\]\s*$/.test(body);const parts=(like?body.replace(/\[收藏\]\s*$/,''):body).split(/\n+/).map(v=>v.trim()).filter(Boolean).slice(0,6);if(!parts.length)throw Error(typeof result==='string'&&result.trim()?'无可见消息':'空响应');const f=target;if(updateProfile(f,meta,c).posted){s.socialDot=true;queue26(f.posts[0])}const batch=incoming(parts,s,f,c);if(!batch.length)throw Error('没有可用消息');
  const selected=photos[meta.avatar-1];
  if(selected&&selected.pic!==f.other&&f.log.includes(selected)&&!selected.recalled){setPortrait(f,false,selected.pic);batch.push({receipt:true,text:f.name+' 更换了头像',...markTime(c)})}
- for(const m of snapshot)delete m.pending25;if(like)radioLive.get(f)?.collect?.(record);if(redo)f.log.splice(end,snapshot.length-end,...batch);else f.log.push(...batch);f.unread=(f.unread||0)+batch.length;auto32(session,batch.find(m=>m.imagined));await save();done('成功 · 已回复');if(current===session&&f!==s.person&&!f.mute)notify((f.note||f.name)+' 发来消息')
+ for(const m of snapshot)delete m.pending25;if(like)radioLive.get(f)?.collect?.(record);if(redo)f.log.splice(end,snapshot.length-end,...batch);else f.log.push(...batch);f.unread=(f.unread||0)+batch.length;auto32(session,batch.find(m=>m.imagined));phases59.get(controller.signal).phase="保存私聊";await save();done('成功 · 已回复');if(current===session&&f!==s.person&&!f.mute)notify((f.note||f.name)+' 发来消息')
  }catch(e){done.fail(e);if(current===session&&!controller.signal.aborted)notify('消息暂未送达，可上滑重试')}finally{clearTimeout(timeout);if(replies24.get(target)===controller){replies24.delete(target);if(session===current){update('qq',target);if(controller.again&&target.log.some(m=>m.pending25))void reply(false,target)}}}}
  async function discover(){
  if(task||sync()||!current.id)return; if(auto&&safelyBusy())return notify('正在判断角色动态，请稍后再试');pauseAuto();
@@ -1303,7 +1347,7 @@ ${fixedBio(s.person)?'签名已锁定，省略 bio。':''}${s.person.feedOff?'�
  let raw;if(s.mode==='custom'){
  if(!endpoint||s.server!==endpoint||!s.model){done('未连接独立 API');notify('请在设置中重新连接独立 API');return}
  raw=(await request('chat/completions',{model:s.model,stream:false,messages:[{role:'system',content:systemPrompt},{role:'user',content:prompt}]},controller.signal)).choices?.[0]?.message?.content
- }else raw=await c.generateRaw({prompt,systemPrompt,trimNames:false});
+ }else raw=await c.generateRaw({prompt,systemPrompt:tavernPrompt59(c,systemPrompt),trimNames:false});
  if(task!==controller||current!==session||identify(context())!==session.id)return done('已返回 · 上下文已变化');
  const text=String(raw).replace(/<think>[\s\S]*?<\/think>/gi,'').trim(),items=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));
  const list=[],seen=new Set(s.people.map(identity));for(const f of items){const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'',person={name:clean(f?.name,80),world:clean(f?.world,100)};const key=identity(person);if(!person.name||seen.has(key)||[me,s.nick,'{{user}}','{{char}}'].includes(person.name))continue;seen.add(key);list.push(person)}
@@ -1478,8 +1522,8 @@ function phoneBody58(value,history=false){
 function dialogue58(raw){
  const body=raw.replace(/<feed\b[^>]*>[\s\S]*?(?:<\/feed>|$)/gi,'').trim();
  const blocks=[...body.matchAll(/<seal_msg\s*>([\s\S]*?)(?:<\/seal_msg>|(?=<seal_msg\s*>)|$)/gi)];
- if(!blocks.length)return phoneBody58(body);
- const spoken=blocks.map(m=>phoneBody58(m[1])).filter(Boolean).join('\n');
+ if(!blocks.length)return phoneBody58(unwrap59(body));
+ const spoken=blocks.map(m=>phoneBody58(unwrap59(m[1]))).filter(Boolean).join('\n');
  return spoken&&/\[收藏\]\s*$/.test(body)&&!spoken.endsWith('[收藏]')?spoken+'\n[收藏]':spoken
 }
 // Keep story prose and clock facts, never copy the card's panel layout into chat.
@@ -1510,7 +1554,7 @@ function cardPart58(value){
 function splitReply(raw){
  const clean=typeof raw==='string'?raw.replace(/<think>[\s\S]*?<\/think>/gi,'').trim():'',start=clean.search(/<qq\s*>/i);let meta={};
  if(start>=0){try{const obj=JSON.parse(clean.slice(start).match(/<qq\s*>([\s\S]*?)<\/qq>/i)?.[1]);if(Number.isInteger(obj?.avatar))meta.avatar=obj.avatar;for(const [key,len] of [['status',14],['bio',80],['post',240],['postImage',600]]){const v=obj?.[key];if(typeof v==='string'&&phoneBody58(v)&&!/[<>]/.test(v))meta[key]=Array.from(phoneBody58(v).replace(/\s+/g,' ')).slice(0,len).join('')}}catch{}}
- const text=(start<0?clean:clean.slice(0,start)).replace(/```(?:json)?\s*$/i,'').trim();return {meta,text:dialogue58(text)}
+ const text=(start<0?clean:clean.slice(0,start)).trim();return {meta,text:dialogue58(text)}
 }
 function plotStatus(c,s){
  const m=c.chat.at(-1);if(s.solo||!m||m.is_user||m.is_system)return false;
@@ -2842,7 +2886,7 @@ function bind(ui){
  if(k==='shelf44'&&ui.page==='外观')return manageShelf44(ui);
  if(k==='css43'&&ui.page==='details')return customize43(ui);
  if(k==='jobs17'){
-  const wrap=popup(ui,'API 后台','<div class="run17"></div><p style="font-size:12px">当前对话最近 40 次尝试（含未发出） · 刷新或切换对话清空。只记录状态，不保存请求正文。</p><div class="events17"></div>','完成',(_,q,close)=>close());
+  const wrap=popup(ui,'API 后台','<div class="run17"></div><p style="font-size:12px">海豹机 0.34.6 · 当前对话最近 40 次尝试（含未发出） · 刷新或切换对话清空。只记录状态，不保存请求正文。</p><div class="events17"></div>','完成',(_,q,close)=>close());
   const session=api.session;
   function paint(){
    if(!wrap.isConnected||session!==api.session)return;
