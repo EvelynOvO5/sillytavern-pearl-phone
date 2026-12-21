@@ -60,6 +60,14 @@ function musicText18(raw,automatic){
  return {text:text==='[安静听]'?'':text.slice(0,600),like}
 }
 // NovelAI images stay in SillyTavern's user image directory. Only store local references.
+// TauriTavern returns user/images/... while SillyTavern returns /user/images/...
+// Normalize once on upload so display, history and deletion share one checked path.
+async function storeImage55(save,data,name,format){
+ const raw=await save(data,'Sealphone',name,format);
+ const path=typeof raw==='string'&&raw.startsWith('user/images/')?'/'+raw:raw;
+ if(!(format==='png'?photo32(path):asset47(path)))throw Error('酒馆返回的图片路径无法识别，请先检查 Sealphone 图片目录');
+ return path
+}
 function photo32(src){return typeof src==='string'&&/^\/user\/images\/Sealphone\/sp_[a-z0-9_]+\.png$/.test(src)?src:''}
 // Keep PNGs and generation settings in the album. A chat message points only to its chosen version.
 function series40(s){
@@ -824,9 +832,7 @@ function studio32(ui){
      }
      if(!data.startsWith('iVBORw0KGgo')||data.length>32000000)throw Error('未收到有效 PNG 图片');
      if(!valid()||signal.aborted)throw Error('当前任务已取消');
-     const path=await saveBase64AsFile(data,'Sealphone','sp_'+Date.now()+'_'+seed,'png').catch(()=>null);
-     if(!photo32(path))throw Error('图片保存失败，请检查酒馆目录');
-     return path
+     return storeImage55(saveBase64AsFile,data,'sp_'+Date.now()+'_'+seed,'png')
     });
     if(!valid())throw Error('当前任务已取消');
     const entry={preset43:v.preset,cast41:cast,src,desc,prompt,artist,negative:baseNegative,model,size,steps,scale,seed,sampler,scheduler,transparent,profile,personTags,personNeg};
@@ -3318,7 +3324,7 @@ function libraryClick9(k,ui){
   select8(ui.p,$('.more10'),opts,-1,i=>libraryClick9(i?'lib9drop':'lib9rename',ui));return true
  }
  if(k==='lib9core'){
-  try{c.extensionSettings.sealphoneRules=parseCore10($('#core10').value,g);return persist('提示词')}catch(err){notify(err.message);return true}
+  try{c.extensionSettings.sealphoneRules=parseCore10($('#core10').value,socialSettings(c));return persist('提示词')}catch(err){notify(err.message);return true}
  }
  if(k==='lib9default'){$('#core10').value=coreText10({});notify('保存后生效');return true}
 
@@ -3988,9 +3994,7 @@ async function saveAsset47(f,kind,active){
  }
  const {saveBase64AsFile}=await import('/scripts/utils.js');
  if(!active())return;
- const path=await saveBase64AsFile(data,'Sealphone','sp_'+kind+'_'+Date.now()+'_'+(++assetSeq47),gif?'gif':'png');
- if(!asset47(path))throw Error('图片保存失败');
- return path
+ return storeImage55(saveBase64AsFile,data,'sp_'+kind+'_'+Date.now()+'_'+(++assetSeq47),gif?'gif':'png')
 }
 function upload46(ui,box,kind,done){
  const file=document.createElement('input'),session=ui.api.session,btn=box.querySelector('[data-do="'+(kind==='frame'?'import46':'sticker45')+'"]'),note=box.querySelector('.note46');
